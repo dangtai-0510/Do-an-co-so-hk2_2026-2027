@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thử API góp ý</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0 auto;max-width:680px;padding:32px 16px;font:16px/1.55 system-ui,sans-serif}
+h1{font-size:28px;margin:0 0 16px}
+textarea{width:100%;box-sizing:border-box;min-height:100px;padding:12px;font:inherit;border:1px solid #8a8399;border-radius:10px}
+button{margin:12px 0 24px;min-height:44px;padding:0 24px;border:0;border-radius:10px;background:#45289c;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+button:disabled{opacity:.6}
+.y{border-top:1px solid #8a839966;padding:14px 0}
+.y p{margin:0 0 6px}.y small{display:block}
+</style>
+</head>
+<body>
+<h1>Thử API phân tích góp ý</h1>
+<form id="f">
+<label for="t">Góp ý</label>
+<textarea id="t" maxlength="2000" required>Thầy dạy dễ hiểu nhưng phòng máy hay hỏng</textarea>
+<button id="b">Phân tích</button>
+</form>
+<div id="k" aria-live="polite"></div>
+<script>
+const $=i=>document.getElementById(i);
+const TT={da_phan_loai:'Đã phân loại',can_xem_lai:'Cần người xem lại',nhac_viet_lai:'Góp ý chưa rõ nội dung, bạn viết lại nhé'};
+const dong=(the,chu)=>{const e=document.createElement(the);e.textContent=chu;return e};
+$('f').onsubmit=async e=>{
+  e.preventDefault();$('b').disabled=true;$('k').replaceChildren(dong('p','Đang phân tích...'));
+  try{
+    const r=await fetch('/phan-tich',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({noi_dung:$('t').value})});
+    if(!r.ok)throw Error(r.status);
+    const d=await r.json();$('k').replaceChildren(dong('h2',TT[d.trang_thai]));
+    for(const y of d.y){
+      const o=dong('div','');o.className='y';o.append(dong('p',y.noi_dung));
+      for(const [ten,n] of [['Cảm xúc',y.cam_xuc],['Chủ đề',y.chu_de]])
+        o.append(dong('small',`${ten}: ${n.nhan} (${n.nguon==='llm'?'LLM, học máy chỉ chắc ':'học máy chắc '}${Math.round(n.do_chac*100)}%)`));
+      if(y.can_xem_lai)o.append(dong('small','Cần người xem lại'));
+      $('k').append(o);
+    }
+  }catch(err){$('k').replaceChildren(dong('p','Có lỗi: '+err.message))}
+  $('b').disabled=false;
+};
+</script>
+</body>
+</html>
