@@ -24,6 +24,8 @@ async def khoi_dong(app):
     yield
 
 
+KHAC = NHAN["topic"].index("Khác")
+
 app = FastAPI(title="API phân tích góp ý sinh viên", lifespan=khoi_dong)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:3000", "http://localhost:5173"],
                    allow_methods=["*"], allow_headers=["*"])
@@ -44,10 +46,11 @@ class Y(BaseModel):
     cam_xuc: Nhan
     chu_de: Nhan
     can_xem_lai: bool
+    lien_quan: bool = Field(description="false: chuyện ngoài lề, không tính vào thống kê")
 
 
 class KetQua(BaseModel):
-    trang_thai: str = Field(description="da_phan_loai, can_xem_lai hoặc nhac_viet_lai")
+    trang_thai: str = Field(description="da_phan_loai, can_xem_lai, khong_lien_quan hoặc nhac_viet_lai")
     y: list[Y]
 
 
@@ -56,12 +59,13 @@ def phan_tich(gop_y: GopY):
     if bo.la_rac(gop_y.noi_dung):
         return {"trang_thai": "nhac_viet_lai", "y": []}
     ds = bo.tach_y(gop_y.noi_dung)
-    kho = [i for i, k in enumerate(ds) if min(k["ps"], k["pt"]) < bo.nguong]
+    # Hỏi LLM khi học máy không chắc, hoặc khi xếp vào "Khác" vì câu lạc đề hay rơi vào đây
+    kho = [i for i, k in enumerate(ds) if min(k["ps"], k["pt"]) < bo.nguong or k["t"] == KHAC]
     tra_loi = dict(zip(kho, llm.hoi([ds[i]["text"] for i in kho], bo.kho)))
 
     ket_qua = []
     for i, k in enumerate(ds):
-        y = {"noi_dung": k["text"], "can_xem_lai": False}
+        y = {"noi_dung": k["text"], "can_xem_lai": False, "lien_quan": True}
         for ten, bai, n, p, vt in (("cam_xuc", "sentiment", "s", "ps", 0), ("chu_de", "topic", "t", "pt", 1)):
             nhan, nguon = k[n], "hoc_may"
             if k[p] < bo.nguong:  # chỉ nhãn nào học máy không chắc mới lấy của LLM
@@ -71,7 +75,12 @@ def phan_tich(gop_y: GopY):
                 if l is not None:
                     nhan, nguon = l[vt], "llm"
             y[ten] = {"nhan": NHAN[bai][nhan], "do_chac": round(k[p], 2), "nguon": nguon}
+        l = tra_loi.get(i)
+        if l is not None and not l[2] and l[1] == KHAC:  # LLM vừa nói không liên quan, vừa xếp vào "Khác"
+            y["lien_quan"], y["can_xem_lai"] = False, False
         ket_qua.append(y)
+    if not any(y["lien_quan"] for y in ket_qua):
+        return {"trang_thai": "khong_lien_quan", "y": ket_qua}
     xem = any(y["can_xem_lai"] for y in ket_qua)
     return {"trang_thai": "can_xem_lai" if xem else "da_phan_loai", "y": ket_qua}
 
