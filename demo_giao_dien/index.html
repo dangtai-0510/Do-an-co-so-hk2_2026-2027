@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demo góp ý môn học</title>
+<meta name="claude:search" content="Bản demo ứng dụng thu thập và phân tích góp ý của sinh viên. Người xem gõ một góp ý bằng tiếng Việt, trang tách thành từng ý, gắn nhãn khen, chê, trung lập và chủ đề, rồi cập nhật biểu đồ cho giảng viên. Có nút tóm tắt kèm góp ý gốc. Khung gửi màu tím mực, bảng kết quả nền trắng.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15121f);--ink:light-dark(#1b1630,#f1eefb);--soft:light-dark(#5c566f,#b3acc9);--line:light-dark(#dcd8e8,#3a3450);--field:light-dark(#45289c,#36207d);--good:light-dark(#2563c9,#7fb0ff);--bad:light-dark(#c8481a,#ff9365);--mid:light-dark(#77718a,#9f98b5);--tint:light-dark(#f3f0fb,#221d33)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Be Vietnam Pro',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1,h2{line-height:1.15;letter-spacing:-.02em;text-wrap:balance}
+button,select,textarea{font:inherit;color:inherit}button{cursor:pointer;min-height:44px}
+:focus-visible{outline:3px solid var(--good);outline-offset:2px}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr);min-height:100vh}
+@media(min-width:960px){.wrap{grid-template-columns:minmax(340px,2fr) minmax(0,3fr)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<style>
+.send{background:var(--field);color:#fff;padding:clamp(24px,4vw,48px) max(5vw,16px)}
+@media(min-width:960px){.send{padding-inline:40px}.send>div{position:sticky;top:40px}}
+.send h1{font-size:clamp(30px,4vw,40px);margin-bottom:8px}
+.send p{color:#ddd3fb}
+.send form{display:grid;gap:10px;margin-top:24px}
+.send label{font-weight:600}
+.send select,.send textarea{width:100%;border:0;border-radius:12px;background:#fff;color:#1b1630;padding:12px 14px;font-size:16px}
+.send textarea{resize:vertical;min-height:120px}
+.tries{display:flex;flex-wrap:wrap;gap:8px}
+.tries button{border:1px solid #a493df;background:none;color:#fff;border-radius:22px;padding:0 16px;font-size:14px}
+.go{border:0;border-radius:12px;background:#ffd23f;color:#1b1630;font-weight:700;min-height:52px}
+.send :focus-visible{outline-color:#ffd23f}
+.res{margin-top:24px;display:grid;gap:10px}
+.res h2{font-size:18px}
+.res div{background:#fff;color:#1b1630;border-radius:12px;padding:12px 14px}
+.res b{display:block;font-weight:600;font-size:14px}
+</style>
+<section class="send"><div>
+<h1>Góp ý môn học</h1>
+<p>Gửi ẩn danh. Giảng viên chỉ thấy nội dung.</p>
+<form id="form">
+<label for="course">Môn học</label>
+<select id="course"></select>
+<label for="text">Góp ý của bạn</label>
+<textarea id="text" maxlength="400" placeholder="Ví dụ: Thầy dạy dễ hiểu nhưng phòng máy hay hỏng"></textarea>
+<p style="font-size:14px">Hoặc chọn câu mẫu</p>
+<div class="tries" id="tries"></div>
+<button class="go">Gửi góp ý</button>
+</form>
+<div class="res" id="res" aria-live="polite"></div>
+</div></section>
+
+<style>
+.view{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+@media(min-width:960px){.view{padding-inline:48px}}
+.view>*{max-width:820px}
+.view h2{font-size:clamp(24px,3vw,32px)}
+.note{color:var(--soft);font-size:14px;margin-top:8px}
+.nums{display:flex;flex-wrap:wrap;gap:8px 36px;margin:24px 0}
+.nums b{display:block;font-size:36px;line-height:1.1;font-variant-numeric:tabular-nums}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 16px;align-items:center;margin-bottom:12px}
+.row strong{font-weight:600}
+@media(max-width:560px){.row{grid-template-columns:minmax(0,1fr)}}
+.bar{display:flex;gap:3px;height:44px}
+.bar button{border:0;border-radius:8px;color:light-dark(#fff,#15121f);font-weight:700;min-width:32px;padding:0;transition:flex-grow .4s}
+.bar button[aria-pressed=true]{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ink)}
+.k{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;margin:18px 0 12px}
+.k span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--c);margin-right:7px}
+.sum{background:var(--tint);border-radius:16px;padding:20px;margin:28px 0}
+.sum h3,.list h3{font-size:19px}
+.sum ul{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:14px}
+.act{border:0;border-radius:12px;background:var(--field);color:#fff;font-weight:600;padding:0 20px;margin-top:12px}
+.link{border:0;background:none;padding:0;color:var(--good);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.list>div:first-child{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 16px;min-height:44px}
+.item{border-top:1px solid var(--line);padding:14px 0}
+.tags{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:4px;font-size:14px;font-weight:600}
+.new{background:var(--tint);border-radius:12px;border:0;padding:14px;margin-bottom:8px}
+</style>
+<main class="view">
+<h2 id="head"></h2>
+<p class="note">Trang giảng viên. Góp ý có sẵn là dữ liệu mẫu tự viết. Nhãn trong demo do bộ từ khóa gắn, chưa phải mô hình học máy.</p>
+<div class="nums" id="nums"></div>
+<div class="k"><span style="--c:var(--good)">Khen</span><span style="--c:var(--mid)">Trung lập</span><span style="--c:var(--bad)">Chê</span></div>
+<div id="chart"></div>
+<p class="note">Bấm vào một ô màu để đọc các góp ý trong ô đó.</p>
+<section class="sum" id="sum"></section>
+<section class="list" id="list"></section>
+</main>
+</div>
+<script>
+{
+/*CORE*/
+const TOPICS={gv:'Giảng viên',ct:'Chương trình học',cs:'Cơ sở vật chất',kh:'Khác'};
+const FEEL={good:'Khen',mid:'Trung lập',bad:'Chê'};
+const WORDS={
+gv:['giảng viên','trợ giảng','thầy','cô','giảng','dạy'],
+ct:['chương trình','bài tập','giáo trình','nội dung','kiến thức','tài liệu','đồ án','lý thuyết','thực hành','slide','môn','đề thi','thi','deadline','bài giảng','ví dụ'],
+cs:['phòng thực hành','phòng máy','phòng học','máy chiếu','máy tính','điều hòa','wifi','mạng yếu','ổ điện','quạt','bàn ghế','ghế','máy','phòng','thư viện','micro']};
+const POS=['dễ hiểu','nhiệt tình','tận tâm','tận tình','hữu ích','bổ ích','thân thiện','rõ ràng','tuyệt vời','tuyệt','thú vị','hài lòng','cảm ơn','công bằng','hợp lý','đầy đủ','đủ','thực tế','chu đáo','học được nhiều','nhiều kiến thức','dễ gần','vui','tốt','hay','thích','sạch','đẹp','mát','ổn','kỹ','nhanh chóng'];
+const NEG=['hay hỏng','hay lỗi','hay lag','hay mất','hay bị','hay muộn','khó hiểu','khó nghe','quá nhanh','nhanh quá','hơi nhanh','quá nhiều','buồn ngủ','lạc hậu','lan man','nhàm chán','áp lực','hỏng','cũ','nóng','chậm','thiếu','yếu','khó','nhiều','chán','kém','tệ','ồn','nặng','dở','lỗi','lag','muộn','chật','bẩn','mờ','nhỏ quá','dồn','ít'];
+const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
+const byLen=a=>[...a].sort((x,y)=>y.length-x.length);
+const LEX=byLen([...POS.map(w=>[w,1]),...NEG.map(w=>[w,-1])].map(x=>Object.assign(x[0].split(''),{w:x[0],s:x[1]})));
+function read(clause){
+  let t=' '+clause.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ';
+  const plain=t===fold(t),f=w=>plain?fold(w):w;
+  let topic='',best=0,key='';
+  for(const id in WORDS){
+    let u=t,n=0,k='';
+    for(const w of byLen(WORDS[id]))if(u.includes(' '+f(w)+' ')){n+=['thầy','cô','môn'].includes(w)?1:1.5;k=k||w;u=u.replace(' '+f(w)+' ',' # ')}
+    if(n>best){best=n;topic=id;key=k}
+  }
+  let score=0,hit=false,u=t;
+  for(const {w,s} of LEX){
+    const i=u.indexOf(' '+f(w)+' ');if(i<0)continue;
+    const before=u.slice(0,i).trim().split(' ').slice(-2);
+    const no=before.some(x=>['không','chưa','chẳng'].map(f).includes(x));
+    score+=no?-s:s;hit=true;u=u.replace(' '+f(w)+' ',' # ');
+  }
+  return{topic,key,hit,feel:score>0?'good':score<0?'bad':'mid'};
+}
+function analyse(text){
+  const parts=text.split(/[.;!?,\n]+|(?:^|\s)(?:nhưng mà|nhưng|tuy nhiên|nhung)(?=\s)/iu).map(s=>s.trim()).filter(Boolean);
+  const out=[];
+  for(const p of parts){
+    const r=read(p),last=out[out.length-1];
+    if(last&&!r.hit){last.text+=', '+p;if(!last.topic){last.topic=r.topic;last.key=r.key}continue}
+    if(last&&!last.hit){r.topic=r.topic||last.topic;r.key=r.key||last.key;out[out.length-1]={...r,text:last.text+', '+p};continue}
+    out.push({...r,topic:r.topic||(last?last.topic:''),key:r.key||(last?last.key:''),text:p});
+  }
+  return out.map(o=>({...o,topic:o.topic||'kh'}));
+}
+const COURSES=['Lập trình Web','Cơ sở dữ liệu','Mạng máy tính'];
+const SEED=[
+['Thầy dạy dễ hiểu, ví dụ thực tế','Thầy nhiệt tình nhưng máy chiếu mờ','Phòng máy nóng, điều hòa yếu','Slide hơi cũ, mong được cập nhật','Bài tập nhiều nhưng bổ ích','Wifi phòng thực hành hay mất','Thầy trả lời câu hỏi rất tận tình','Máy tính chậm, cài phần mềm rất lâu','Đồ án thú vị, học được nhiều','Thầy giảng hay nhưng hơi nhanh','Phòng học có 40 chỗ','Máy tính hay hỏng, phải ngồi ghép'],
+['Cô giảng rõ ràng, dễ hiểu','Bài tập khó, thiếu lời giải mẫu','Cô thân thiện nhưng lý thuyết nặng','Nội dung môn hay, đúng cái đi làm cần','Đề thi không giống bài tập đã học','Tài liệu đầy đủ','Phòng học mát, bàn ghế sạch','Slide nhiều chữ, đọc buồn ngủ','Deadline dồn vào cuối kỳ','Cô chấm bài công bằng'],
+['Thầy giảng nhanh quá, khó theo kịp','Lý thuyết nhiều, thực hành ít','Phòng máy thiếu thiết bị','Thầy kể chuyện đi làm rất hay','Giáo trình lạc hậu','Môn học hữu ích nhưng khó','Micro hỏng, ngồi cuối khó nghe','Mong có thêm buổi thực hành']];
+/*END*/
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let mine=[],course=0,pick=null,open=false;
+const TRY=['Thầy dạy dễ hiểu nhưng phòng máy hay hỏng','Slide cũ, bài tập thì thú vị','Mong lớp có thêm giờ thực hành'];
+const FIX={gv:'Trao đổi thêm về tốc độ giảng và dành vài phút cuối giờ để hỏi đáp.',ct:'Cập nhật tài liệu và chia lại hạn nộp bài tập.',cs:'Báo bộ phận kỹ thuật kiểm tra phòng học trước tuần tới.',kh:'Đọc kỹ các góp ý này để tìm nguyên nhân.'};
+const rows=()=>[...mine.filter(m=>m.c===course).map(m=>({text:m.text,id:m.id})).reverse(),...SEED[course].map(text=>({text}))].map(r=>({...r,ideas:analyse(r.text)}));
+const color=f=>`var(--${f})`;
+const tags=a=>a.map(i=>`<span style="color:${color(i.feel)}">${FEEL[i.feel]}: ${TOPICS[i.topic]}</span>`).join('');
+function draw(){
+  const all=rows(),ideas=all.flatMap(r=>r.ideas),n=(t,f)=>ideas.filter(i=>(!t||i.topic===t)&&(!f||i.feel===f)).length;
+  const top=f=>Object.keys(TOPICS).filter(t=>t!=='kh').sort((a,b)=>n(b,f)-n(a,f))[0];
+  const g=top('good'),b=top('bad');
+  $('head').textContent=`${COURSES[course]}: khen nhiều nhất về ${TOPICS[g].toLowerCase()}, chê nhiều nhất về ${TOPICS[b].toLowerCase()}`;
+  $('nums').innerHTML=[[all.length,'góp ý'],[n('','good'),'ý khen','good'],[n('','bad'),'ý chê','bad']].map(([v,l,c])=>`<div><b${c?` style="color:${color(c)}"`:''}>${v}</b>${l}</div>`).join('');
+  $('chart').innerHTML=Object.keys(TOPICS).filter(t=>n(t)).map(t=>`<div class="row"><strong>${TOPICS[t]}</strong><div class="bar" style="width:${Math.max(22,n(t)/Math.max(...Object.keys(TOPICS).map(x=>n(x)))*100)}%">${Object.keys(FEEL).filter(f=>n(t,f)).map(f=>`<button type="button" data-t="${t}" data-f="${f}" aria-pressed="${!!pick&&pick.t===t&&pick.f===f}" aria-label="${TOPICS[t]}, ${FEEL[f]}: ${n(t,f)} ý" style="flex:${n(t,f)} 1 0;background:${color(f)}">${n(t,f)}</button>`).join('')}</div></div>`).join('');
+  const keys=(t,f)=>{const c={};ideas.filter(i=>i.topic===t&&i.feel===f&&i.key).forEach(i=>c[i.key]=(c[i.key]||0)+1);return Object.keys(c).sort((x,y)=>c[y]-c[x]).slice(0,3).join(', ')};
+  const line=(t,f,s)=>`<li>${s} <button type="button" class="link" data-t="${t}" data-f="${f}">Xem ${n(t,f)} ý gốc</button></li>`;
+  $('sum').innerHTML='<h3>Tóm tắt cho giảng viên</h3>'+(open?`<ul>${line(g,'good',`<b>Điểm tốt:</b> sinh viên hài lòng nhất về ${TOPICS[g].toLowerCase()}.`)}${line(b,'bad',`<b>Cần xử lý:</b> ${TOPICS[b].toLowerCase()} bị chê nhiều nhất, hay nhắc tới ${keys(b,'bad')}.`)}<li><b>Gợi ý:</b> ${FIX[b]}</li></ul><p class="note">Đoạn này ghép từ mẫu câu có sẵn. Bản thật sẽ do LLM viết.</p>`:'<p>Gom mọi góp ý thành vài ý chính, kèm câu gốc để kiểm tra.</p><button type="button" class="act" id="doSum">Tóm tắt</button>');
+  const show=pick?all.filter(r=>r.ideas.some(i=>i.topic===pick.t&&i.feel===pick.f)):all;
+  $('list').innerHTML=`<div><h3>${pick?`${FEEL[pick.f]} về ${TOPICS[pick.t].toLowerCase()}`:'Tất cả góp ý'} (${show.length})</h3>${pick?'<button type="button" class="link" id="clear">Bỏ lọc</button>':''}</div>`+(show.map(r=>`<div class="item${r.id?' new':''}"><p>${esc(r.text)}</p><div class="tags">${tags(r.ideas)}${r.id?`<button type="button" class="link" data-del="${r.id}">Xóa câu vừa gửi</button>`:''}</div></div>`).join('')||'<p class="note">Không còn góp ý nào ở mục này.</p>');
+}
+$('course').innerHTML=COURSES.map((c,i)=>`<option value="${i}">${c}</option>`).join('');
+$('tries').innerHTML=TRY.map((t,i)=>`<button type="button" data-i="${i}">${t}</button>`).join('');
+$('tries').onclick=e=>{const b=e.target.closest('button');if(b){$('text').value=TRY[b.dataset.i];$('text').focus()}};
+$('course').onchange=e=>{course=+e.target.value;pick=null;open=false;$('res').innerHTML='';draw()};
+$('form').onsubmit=e=>{e.preventDefault();const t=$('text').value.trim();
+  const a=analyse(t);if(!a.length){$('res').innerHTML='<p>Bạn chưa viết góp ý.</p>';return}
+  mine.push({text:t,c:course,id:Date.now()});$('text').value='';pick=null;
+  $('res').innerHTML=`<h2>Đã gửi, hệ thống đọc được ${a.length} ý</h2>`+a.map(i=>`<div>${esc(i.text)}<b style="color:${{good:'#2563c9',mid:'#5c566f',bad:'#b43d12'}[i.feel]}">${FEEL[i.feel]}: ${TOPICS[i.topic]}</b></div>`).join('');
+  draw()};
+document.querySelector('main').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.id==='doSum')open=true;else if(b.id==='clear')pick=null;
+  else if(b.dataset.del){mine=mine.filter(m=>m.id!=b.dataset.del);$('res').innerHTML=''}
+  else if(b.dataset.t){const same=pick&&pick.t===b.dataset.t&&pick.f===b.dataset.f;pick=same?null:{t:b.dataset.t,f:b.dataset.f}}
+  draw();if(b.classList.contains('link')&&b.dataset.t)$('list').scrollIntoView({block:'start'})};
+const start=d=>{if(d&&d.mine){mine=d.mine;course=d.course||0;open=!!d.open;$('course').value=course;$('text').value=d.text||''}draw()};
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({mine,course,open,text:$('text').value}));
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script>
+</body>
+</html>

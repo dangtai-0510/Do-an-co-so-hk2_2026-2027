@@ -1,0 +1,7 @@
+# Dữ liệu UIT-VSFC chưa rõ giấy phép, không đăng lại
+*.parquet
+ket_qua_llm.json
+*.joblib
+.env
+.ipynb_checkpoints/
+anaconda_projects/

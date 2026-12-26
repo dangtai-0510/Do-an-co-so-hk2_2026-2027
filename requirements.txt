@@ -1,0 +1,8 @@
+scikit-learn
+pandas
+pyarrow
+matplotlib
+jinja2
+joblib
+requests
+ipykernel
