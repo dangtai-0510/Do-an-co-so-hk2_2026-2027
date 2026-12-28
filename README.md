@@ -2,7 +2,7 @@
 
 **Đề tài:** Xây dựng ứng dụng Web thu thập và phân tích góp ý của sinh viên sử dụng học máy và mô hình ngôn ngữ lớn.
 
-**Tiến độ (27/12/2026):** phần học máy và API đã xong, phần web chưa bắt đầu.
+**Tiến độ (28/12/2026):** phần học máy và API đã xong, phần web chưa bắt đầu.
 
 Mới vào nhóm thì đọc theo thứ tự: [Ý tưởng](#ý-tưởng) → [Tiến độ](#tiến-độ) → [Cài đặt](#cài-đặt-trên-máy-mới).
 
@@ -10,7 +10,11 @@ Mới vào nhóm thì đọc theo thứ tự: [Ý tưởng](#ý-tưởng) → [T
 
 Cuối kỳ, một khoa có thể nhận hàng trăm góp ý dạng chữ. Đọc hết rất lâu, và khó biết sinh viên đang phàn nàn nhiều nhất về điều gì.
 
-Ứng dụng nhận góp ý, tự phân loại từng ý, rồi tổng hợp thành biểu đồ và bản tóm tắt cho giảng viên. Ví dụ:
+Ứng dụng nhận góp ý, tự phân loại từng ý, gom thành vấn đề có số đếm (ví dụ "Máy chiếu: 12 góp ý"), rồi giảng viên phản hồi lại:
+
+> Sinh viên góp ý → máy phân loại và gom thành vấn đề → giảng viên phản hồi, sửa nhãn nếu sai → máy học lại
+
+Ví dụ phân loại:
 
 > "Thầy dạy dễ hiểu nhưng phòng máy hay hỏng"
 
@@ -50,6 +54,8 @@ flowchart TD
 | Thử kết hợp học máy và LLM | `notebooks/3_...` | Hệ thống lai tốt hơn dùng riêng từng loại |
 | API phân tích góp ý | `api/` | Chạy được với mô hình thật và Groq |
 | Lọc câu gõ linh tinh, câu lạc đề | `api/` | Loại 20/20 câu lạc đề, 0/60 góp ý thật bị loại nhầm |
+| Thử cho mô hình tự học từ câu được sửa | `notebooks/4_...` | Máy tự chọn câu cần sửa thì đỡ khoảng 60% công gán nhãn |
+| Gom góp ý thành vấn đề | `notebooks/4_...`, `api/van_de.py` | Từ khóa: xếp đúng 82%, tìm được 67%. Phần dùng LLM chưa chạy thật, chưa nối vào API |
 | Demo giao diện | `demo_giao_dien/` | Chỉ để xem ý tưởng, chạy bằng từ khóa, chưa nối mô hình |
 
 ### Chưa làm
@@ -60,7 +66,10 @@ flowchart TD
 | Màn sinh viên: chọn môn, gửi góp ý | React | |
 | Màn giảng viên: biểu đồ, lọc, đọc góp ý, sửa nhãn | React | |
 | Trang quản trị: môn học, tài khoản | React, NestJS | |
-| LLM tóm tắt góp ý, có dẫn câu gốc | FastAPI | |
+| Chạy phần LLM ở notebook 4, mục 4.6 | Groq | |
+| Nối phần gom vấn đề vào API | FastAPI | |
+| Giảng viên phản hồi từng vấn đề, sinh viên xem được | NestJS, React | |
+| Học lại từ câu đã sửa, có chốt kiểm tra trước khi thay mô hình | FastAPI, MySQL | |
 | Thu 40–50 góp ý thật để kiểm tra mô hình | Google Form | |
 | Báo cáo, slide | | |
 
@@ -93,6 +102,8 @@ Riêng mô hình học máy, trên toàn bộ 3.166 câu test:
 - Vẫn còn overfitting một phần: F1 trên câu đã học cao hơn câu mới khoảng 15 điểm.
 - Dữ liệu từ một trường khác, thu trong 2013–2016. Chưa kiểm tra trên góp ý của sinh viên Phenikaa.
 - Chưa xử lý được mỉa mai và phủ định hai lần.
+- Phần gom vấn đề mới chấm trên 135 câu, đáp án do AI gán, chưa có người kiểm tra.
+- Phần tự học mới là mô phỏng, giả định người sửa luôn đúng. Khi mô hình đã có nhiều dữ liệu thì tăng rất ít.
 - Bộ lọc câu lạc đề mới thử trên mẫu nhỏ, trong đó 20 câu lạc đề là tự soạn.
 
 ## Cài đặt trên máy mới
@@ -185,6 +196,7 @@ api/
   mo_hinh.py      làm sạch chữ, tách ý, phân loại
   huan_luyen.py   huấn luyện và lưu mô hình
   llm.py          gọi LLM qua Groq
+  van_de.py       xếp góp ý vào danh sách vấn đề
   main.py         các đường dẫn API
   thu.html        trang gõ thử
   thu_lac_de.py   đo bộ lọc câu lạc đề
