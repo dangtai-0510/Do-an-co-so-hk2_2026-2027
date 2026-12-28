@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thử kiểm tra giá phòng trọ</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 620px; margin: 0 auto; padding: 20px 16px 48px; color: #1c2b30; background: #f6f8f8; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  textarea, select, input { font: inherit; width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #b8c5c9; border-radius: 8px; background: #fff; }
+  button { font: inherit; font-weight: 600; padding: 11px 18px; margin-top: 10px; border: 0; border-radius: 8px; background: #1f6f8b; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .6; }
+  section { background: #fff; border: 1px solid #dbe3e5; border-radius: 12px; padding: 16px; margin-top: 16px; }
+  .khoang { font-size: 1.8rem; font-weight: 700; }
+  .nhan { font-weight: 600; color: #1f6f8b; }
+  .phu { color: #5a6b71; font-size: .92rem; }
+  .luoi { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  label { font-size: .9rem; }
+  li { margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<h1>Phòng này đắt hay rẻ?</h1>
+<p class="phu">Dán tin cho thuê ở Hà Nội, TP.HCM hoặc Đà Nẵng. Đừng dán số điện thoại hay thông tin riêng.</p>
+<textarea id="chu" rows="6">Phòng trọ khép kín Cầu Giấy, Hà Nội, có điều hòa, 20m2, giá 3tr8</textarea>
+<button id="gui">Kiểm tra</button>
+<p id="loi" class="phu" role="alert"></p>
+<div id="kq" hidden>
+  <section><div class="phu">Giá thường thấy mỗi tháng</div><div class="khoang" id="khoang"></div><div class="nhan" id="nhan"></div><div class="phu" id="ghi"></div></section>
+  <section id="hoi-khung"><b>Nên hỏi chủ trọ</b><ul id="hoi"></ul></section>
+  <section><b>Thông tin đọc được</b> <span class="phu" id="cach"></span>
+    <div class="luoi" id="o"></div><button id="lai">Tính lại</button></section>
+</div>
+<script>
+const $ = id => document.getElementById(id), so = x => x.toFixed(1).replace(".", ",");
+let tin = null, quan = {};
+fetch("quan").then(r => r.json()).then(x => quan = x);
+async function goi(duong, than) {
+  $("loi").textContent = "";
+  const r = await fetch(duong, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(than) });
+  if (!r.ok) throw new Error(r.status === 422 ? "Thông tin chưa hợp lệ. Tin cần ít nhất 10 ký tự, diện tích 4–200 m², giá 0,3–50 triệu." : "Máy chủ lỗi, hãy thử lại.");
+  return r.json();
+}
+function chon(ten, nhan, ds) {
+  const l = document.createElement("label"), s = document.createElement("select");
+  l.textContent = nhan; s.id = "f_" + ten;
+  for (const [v, t] of [["", "Chưa rõ"], ...ds.map(x => [x, x])]) s.add(new Option(t, v, false, (tin[ten] ?? "") === v));
+  l.append(s); return l;
+}
+function nhap(ten, nhan) {
+  const l = document.createElement("label"), i = document.createElement("input");
+  l.textContent = nhan; i.id = "f_" + ten; i.type = "number"; i.step = "0.1"; i.value = tin[ten] ?? ""; l.append(i); return l;
+}
+function hien(x) {
+  tin = x.tin; $("kq").hidden = false;
+  const k = x.khoang_gia;
+  $("khoang").textContent = k ? `${so(k.thap)} – ${so(k.cao)} triệu` : "Chưa có";
+  $("nhan").textContent = x.nhan_xet ? (tin.gia ? `Giá đăng ${so(tin.gia)} triệu: ` : "") + x.nhan_xet : tin.thanh_pho ? "Tin không ghi giá" : "Chưa biết thành phố";
+  $("ghi").textContent = k ? "Khoảng 6 trong 10 tin tương tự nằm trong khoảng này." + (x.it_chac_chan ? " Đà Nẵng còn ít dữ liệu nên kém chắc hơn." : "") : "";
+  if (x.cach_doc) $("cach").textContent = x.cach_doc === "llm" ? "(có LLM đọc)" : "(LLM không trả lời, chỉ đọc bằng luật và mô hình đoán quận)";
+  $("hoi").replaceChildren(...x.cau_hoi.map(h => { const li = document.createElement("li"); li.textContent = `${h.hoi} (${h.vi_sao})`; return li; }));
+  $("hoi-khung").hidden = !x.cau_hoi.length;
+  $("o").replaceChildren(chon("thanh_pho", "Thành phố", Object.keys(quan)), chon("quan", "Quận, huyện cũ", quan[tin.thanh_pho] || []), nhap("dien_tich", "Diện tích (m²)"),
+    nhap("gia", "Giá đăng (triệu)"), chon("loai_phong", "Loại phòng", ["phòng", "căn hộ mini", "nguyên căn", "ở ghép"]), chon("noi_that", "Nội thất", ["đầy đủ", "trống"]));
+  $("f_thanh_pho").onchange = e => { tin.thanh_pho = e.target.value || null; tin.quan = null; $("f_quan").parentNode.replaceWith(chon("quan", "Quận, huyện cũ", quan[tin.thanh_pho] || [])); };
+}
+async function bam(nut, viec) { nut.disabled = true; try { hien(await viec()); } catch (e) { $("loi").textContent = e.message; $("loi").scrollIntoView({ block: "center" }); } nut.disabled = false; }
+$("gui").onclick = () => bam($("gui"), () => goi("kiem-tra", { noi_dung: $("chu").value }));
+$("lai").onclick = () => bam($("lai"), () => {
+  const x = { ...tin };
+  for (const t of ["thanh_pho", "quan", "noi_that"]) x[t] = $("f_" + t).value || null;
+  x.loai_phong = $("f_loai_phong").value || "phòng";
+  for (const t of ["dien_tich", "gia"]) x[t] = $("f_" + t).value ? Number($("f_" + t).value) : null;
+  return goi("tinh-lai", x);
+});
+</script>
+</body>
+</html>

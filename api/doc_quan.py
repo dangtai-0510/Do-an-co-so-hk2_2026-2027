@@ -1,0 +1,83 @@
+"""Đoán quận từ tên đường, địa danh trong bài đăng bằng Logistic Regression. Đánh giá ở notebook 2."""
+import re
+import warnings
+
+import numpy as np
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+
+from dinh_gia import chuan_hoa
+
+warnings.filterwarnings("ignore", message="'C' was deprecated", category=FutureWarning)
+
+CHAC = 0.5      # đủ chắc để tự điền quận
+HOP_LY = 0.1    # đủ hợp lý để tin gợi ý của LLM hoặc của luật
+
+# Dấu hiệu tin ở TP.HCM và ở Hà Nội, dùng để lọc tin bị trang gốc ghi nhầm thành phố
+DAU_HCM = re.compile(
+    r"hồ chí minh|\bhcm\b|tphcm|sài gòn|thủ đức|(?<!đại )linh (?:đông|trung|tây|chiểu|xuân)|hiệp bình|trường thọ|tăng nhơn phú"
+    r"|long trường|long thạnh mỹ|phước long|nguyễn duy trinh|lã xuân oai|lê văn việt|xa lộ hà nội|kha vạn cân|man thiện|bình thạnh"
+    r"|gò vấp|tân bình|tân phú|bình tân|phú nhuận|nhà bè|hóc môn|\b(?:q|quận|q\.|quận\.) ?(?:[1-9]|1[0-2])\b|hutech|\bute\b|spkt"
+    r"|\bufm\b|khu công nghệ cao|\bkcnc\b|giga ?mall|lê văn sỹ")
+DAU_HN = re.compile(
+    r"hà nội|\bhn\b|cầu giấy|đống đa|thanh xuân|hoàng mai|hai bà trưng|ba đình|hà đông|từ liêm|long biên|tây hồ|hoàn kiếm|gia lâm"
+    r"|đông anh|thanh trì|hoài đức|thạch thất|hòa lạc|mỹ đình")
+# phongtro.vn tự chèn "..., Hà Nội" vào mọi tin nên không tính là dấu hiệu
+TU_CHEN = re.compile(r"xa lộ hà nội|không chung chủ tại .{3,90}?, hà nội")
+
+
+# Đà Nẵng không có bài đăng để học, nên tra theo phường cũ, tên đường và trường
+DA_NANG = {
+    "quận liên chiểu": r"hòa khánh|hòa minh|hòa hiệp|bách khoa|sư phạm(?! kỹ thuật)|nguyễn lương bằng|âu cơ",
+    "quận ngũ hành sơn": r"mỹ an|khuê mỹ|hòa hải|hòa quý|vku|việt hàn|đh kinh tế|đại học kinh tế|non nước",
+    "quận sơn trà": r"an hải|mân thái|thọ quang|phước mỹ|nại hiên đông|ngô quyền",
+    "quận cẩm lệ": r"khuê trung|hòa an|hòa phát|hòa thọ|hòa xuân|đh ngoại ngữ|đại học ngoại ngữ",
+    "quận thanh khê": r"an khê|chính gián|thạc gián|tam thuận|vĩnh trung|xuân hà|tân chính|hòa khê",
+    "quận hải châu": r"hòa cường|hòa thuận|thuận phước|thạch thang|nam dương|phước ninh|bình hiên|kiến trúc|sư phạm kỹ thuật|bạch đằng",
+}
+
+
+def quan_da_nang(chu):
+    """Tên quận ghi thẳng trong bài đứng trước, rồi tới địa danh. Nếu địa danh chỉ về nhiều quận thì trả về None."""
+    chu = chuan_hoa(chu)
+    ghi = [q for q in DA_NANG if re.search(rf"\b{q.split(' ', 1)[1]}\b", chu)]
+    co = ghi or [q for q, mau in DA_NANG.items() if re.search(rf"\b(?:{mau})\b", chu)]
+    return co[0] if len(co) == 1 else None
+
+
+def chuan(chu):
+    """Chuẩn hóa chữ, bỏ giá và diện tích."""
+    return re.sub(r"\d+(?:[.,]\d+)*\s*(?:m2|m²|tr\b|triệu|k\b)", " ", chuan_hoa(chu).replace("\n", " "))
+
+
+class HocQuan:
+    def __init__(self, d):
+        d = d[(d.quan != "không rõ") & (d.tieu_de + d.mo_ta != "")]
+        chu, nhan = (d.tieu_de + ". " + d.mo_ta).map(chuan), d.thanh_pho + " - " + d.quan
+        # Học thêm bản đã xóa tên quận, để máy nhận ra quận cả khi bài chỉ ghi tên đường
+        ten = "|".join(sorted({re.escape(q.split(" ", 1)[1]) for q in d.quan.unique()}, key=len, reverse=True))
+        che = chu.str.replace(rf"(?:\b(?:quận|huyện|q\.?) ?)?\b(?:{ten})\b", " ", regex=True)
+        self.mo = make_pipeline(TfidfVectorizer(ngram_range=(1, 3), min_df=3, max_features=40000, sublinear_tf=True, dtype=np.float32, token_pattern=r"(?u)\b\w+\b"),
+                                LogisticRegression(C=30, max_iter=200))
+        self.mo.fit(pd.concat([chu, che]), pd.concat([nhan, nhan]))
+        self.lop = [tuple(x.split(" - ")) for x in self.mo[-1].classes_]
+
+    def xac_suat(self, cac_bai):
+        """Mỗi bài một dòng, mỗi cột là một (thành phố, quận)."""
+        return pd.DataFrame(self.mo.predict_proba([chuan(b) for b in cac_bai]), columns=pd.MultiIndex.from_tuples(self.lop))
+
+
+def loc_va_dien_quan(d, chac=0.7):
+    """Bỏ tin TP.HCM bị ghi nhầm là Hà Nội, điền quận cho tin Hà Nội chưa rõ quận. Không dùng tới giá. Trả về (d mới, số tin bỏ, số tin điền)."""
+    d = d.copy()
+    x = d[(d.thanh_pho == "Hà Nội") & (d.quan == "không rõ")]
+    chu = (x.tieu_de + ". " + x.mo_ta).map(lambda c: chuan_hoa(c).replace("\n", " "))
+    nham = chu.map(lambda c: bool(DAU_HCM.search(c)) and not DAU_HN.search(TU_CHEN.sub(" ", c)))
+    p = HocQuan(d).xac_suat(x.tieu_de + ". " + x.mo_ta).set_index(x.index)
+    nham |= p["TP.HCM"].sum(axis=1) >= .5
+    hn = p["Hà Nội"]
+    dien = hn.idxmax(axis=1)[(hn.max(axis=1) >= chac) & ~nham]
+    d.loc[dien.index, "quan"] = dien
+    return d.drop(index=nham[nham].index), int(nham.sum()), len(dien)
