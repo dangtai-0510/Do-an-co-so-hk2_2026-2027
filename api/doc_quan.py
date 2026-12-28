@@ -28,22 +28,35 @@ DAU_HN = re.compile(
 TU_CHEN = re.compile(r"xa lộ hà nội|không chung chủ tại .{3,90}?, hà nội")
 
 
-# Đà Nẵng không có bài đăng để học, nên tra theo phường cũ, tên đường và trường
+# Cụm nói về nơi ở gần, không phải địa chỉ phòng: "gần Quận 3", "tiện đi Quận 1"
+O_GAN = re.compile(r"\b(?:gần|sát|kế|cạnh|giáp|cách|liền kề|thuận tiện|tiện (?:đi|di|qua|ra)|di chuyển|đi lại|qua|ra|sang|tới|đến|đi|nối|thông|ngay ngã|hỗ trợ)\b[^\n.!?•]*")
+
+# Đà Nẵng không có bài đăng để học, nên tra theo phường cũ, tên đường và trường. Danh sách soạn tay, chỉ gồm nơi nằm hẳn trong một quận.
 DA_NANG = {
-    "quận liên chiểu": r"hòa khánh|hòa minh|hòa hiệp|bách khoa|sư phạm(?! kỹ thuật)|nguyễn lương bằng|âu cơ",
-    "quận ngũ hành sơn": r"mỹ an|khuê mỹ|hòa hải|hòa quý|vku|việt hàn|đh kinh tế|đại học kinh tế|non nước",
-    "quận sơn trà": r"an hải|mân thái|thọ quang|phước mỹ|nại hiên đông|ngô quyền",
-    "quận cẩm lệ": r"khuê trung|hòa an|hòa phát|hòa thọ|hòa xuân|đh ngoại ngữ|đại học ngoại ngữ",
-    "quận thanh khê": r"an khê|chính gián|thạc gián|tam thuận|vĩnh trung|xuân hà|tân chính|hòa khê",
-    "quận hải châu": r"hòa cường|hòa thuận|thuận phước|thạch thang|nam dương|phước ninh|bình hiên|kiến trúc|sư phạm kỹ thuật|bạch đằng",
+    "quận liên chiểu": r"hòa khánh|hòa minh|hòa hiệp|hải vân|bách khoa|sư phạm(?! kỹ thuật)|nguyễn lương bằng|âu cơ|tôn đức thắng|hoàng thị loan|nguyễn sinh sắc|kinh dương vương|bàu tràm",
+    "quận ngũ hành sơn": r"mỹ an|khuê mỹ|hòa hải|hòa quý|vku|việt hàn|đh kinh tế|đại học kinh tế|non nước|lê văn hiến|trần đại nghĩa|châu thị vĩnh tế|hồ xuân hương|an thượng|mỹ đa đông|hói kiểng|lê quang đạo",
+    "quận sơn trà": r"an hải|mân thái|thọ quang|phước mỹ|nại hiên đông|ngô quyền|phạm văn đồng|võ văn kiệt|trần hưng đạo|nguyễn công trứ|hà bổng|dương đình nghệ|hồ nghinh|chu huy mân",
+    "quận cẩm lệ": r"khuê trung|hòa an|hòa phát|hòa thọ|hòa xuân|đh ngoại ngữ|đại học ngoại ngữ|ông ích đường|cách mạng tháng|tôn đản|phạm hùng|nguyễn phước lan",
+    "quận thanh khê": r"an khê|chính gián|thạc gián|tam thuận|vĩnh trung|xuân hà|tân chính|hòa khê|điện biên phủ|hà huy tập|nguyễn phước nguyên|trần cao vân|thái thị bôi|huỳnh ngọc huệ",
+    "quận hải châu": r"hòa cường|hòa thuận|thuận phước|thạch thang|nam dương|phước ninh|bình hiên|kiến trúc|sư phạm kỹ thuật|bạch đằng|lê đình dương|hoàng diệu|trưng nữ vương|núi thành|phan châu trinh|lê thanh nghị|tiểu la",
 }
 
 
 def quan_da_nang(chu):
     """Tên quận ghi thẳng trong bài đứng trước, rồi tới địa danh. Nếu địa danh chỉ về nhiều quận thì trả về None."""
     chu = chuan_hoa(chu)
-    ghi = [q for q in DA_NANG if re.search(rf"\b{q.split(' ', 1)[1]}\b", chu)]
-    co = ghi or [q for q, mau in DA_NANG.items() if re.search(rf"\b(?:{mau})\b", chu)]
+    for doan in (O_GAN.sub(" ", chu), chu):  # tin địa chỉ trước, rồi mới xét nơi ở gần
+        ghi = [q for q in DA_NANG if re.search(rf"\b{q.split(' ', 1)[1]}\b", doan)]
+        co = ghi or [q for q, mau in DA_NANG.items() if re.search(rf"\b(?:{mau})\b", doan)]
+        if len(co) == 1:
+            return co[0]
+    return None
+
+
+def quan_ghi_ro(chu, cac_quan):
+    """Quận mà bài ghi thẳng ở phần địa chỉ. Bài nhắc nhiều quận hoặc không nhắc thì trả về None."""
+    chu = O_GAN.sub(" ", chuan_hoa(chu))
+    co = [q for q in cac_quan for t in [re.escape(q.split(" ", 1)[1])] if re.search(rf"\b(?:quận|q\.?)\s*{t}\b" if t.isdigit() else rf"\b{t}\b", chu)]
     return co[0] if len(co) == 1 else None
 
 

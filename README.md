@@ -2,7 +2,7 @@
 
 **Đề tài (dự kiến, chờ thầy duyệt):** Xây dựng ứng dụng Web ước lượng giá và tư vấn thuê phòng trọ sử dụng học máy và mô hình ngôn ngữ lớn.
 
-**Tiến độ (28/12/2026):** mô hình giá, phần đọc tin và backend đã chạy, có trang thử trên máy. LLM đã chấm trên 240 tin. Tiếp theo là thử tin Facebook thật và làm lời khuyên từ LLM, rồi tới giao diện React.
+**Tiến độ (28/12/2026):** mô hình giá, phần đọc tin và backend đã chạy, có trang thử trên máy. Đã chấm trên 240 tin của trang cho thuê và 30 bài Facebook thật, đã sửa lỗi theo kết quả. Tiếp theo là thử lại bằng bài Facebook mới và làm lời khuyên từ LLM, rồi tới giao diện React.
 
 ## Ý tưởng
 
@@ -30,7 +30,7 @@ Mỗi cách đọc làm phần nó đọc tốt nhất. LLM chỉ đọc tin và
 
 | Học máy | Dùng để | Học từ |
 |---|---|---|
-| Ridge Regression | Đoán giá và khoảng giá | 12.078 tin có giá |
+| Ridge Regression | Đoán giá và khoảng giá | 12.072 tin có giá |
 | Logistic Regression | Đoán quận từ tên đường, trường, chợ | Tin có bài đăng và đã biết quận |
 
 ## Tiến độ
@@ -40,14 +40,15 @@ Mỗi cách đọc làm phần nó đọc tốt nhất. LLM chỉ đọc tin và
 | | Việc | Ở đâu, hoặc xong khi | Người làm |
 |---|---|---|---|
 | ✅ | Làm sạch tin 2015–2022, xem giá theo quận, so sánh mô hình | `notebooks/1_...` | |
-| ✅ | Gom 12.664 tin 2025–2026, bỏ 586 tin TP.HCM bị ghi nhầm Hà Nội, điền quận còn thiếu | `data/tin_2025_2026.csv`, `api/doc_quan.py` | |
+| ✅ | Gom 12.664 tin 2025–2026, bỏ 592 tin TP.HCM bị ghi nhầm Hà Nội, điền quận còn thiếu | `data/tin_2025_2026.csv`, `api/doc_quan.py` | |
 | ✅ | Mô hình đoán giá và khoảng giá, học thêm chữ trong bài đăng | `notebooks/2_...`, `api/dinh_gia.py` | |
 | ✅ | Mô hình đoán quận từ tên đường, trường, chợ | `notebooks/2_...`, `api/doc_quan.py` | |
 | ✅ | Đọc tin: ghép LLM, mô hình đoán quận và luật, hiểu chữ viết tắt | `api/doc_tin.py` | |
 | ✅ | Hỏi lại điều ảnh hưởng tới giá nhiều nhất khi tin thiếu thông tin | `api/dinh_gia.py` | |
 | ✅ | Backend FastAPI và trang thử: dán tin, xem kết quả, sửa rồi tính lại | `api/main.py`, `api/thu.html` | |
 | ✅ | Chấm LLM trên 240 tin TP.HCM và Hà Nội, dò lỗi bằng 10 tin tự viết | `notebooks/2_...` | |
-| 🔄 | 1. Thử 20–30 tin thật, chủ yếu là bài Facebook | Có bảng đúng, sai cho báo cáo | |
+| ✅ | Thử 30 bài Facebook thật, sửa lỗi theo kết quả, thêm ô chọn thành phố và báo ngoài phạm vi | `api/thu_nhieu_tin.py` | |
+| 🔄 | 1. Thử lại bằng khoảng 20 bài Facebook mới | Biết bản sửa có tốt lên thật không | |
 | ⬜ | 2. Chốt đề tài với thầy, xin phép tác giả ba bộ dữ liệu | Có trả lời | |
 | ⬜ | 3. Lời khuyên từ LLM, thử trên trang local trước | Không câu nào có số sai trong 30 tin thử | |
 | ⬜ | 4. Giao diện React: dán tin, kết quả, lời khuyên, trả lời câu hỏi để tính lại | Dùng được trên điện thoại | |
@@ -128,33 +129,47 @@ Không nằm trong phạm vi hiện tại. Chỉ xem lại khi mọi việc ở 
 
 | | Lệch trung bình | Đoán lệch không quá 20% | Khoảng giá chứa đúng (mục tiêu 60%) |
 |---|---|---|---|
-| Hà Nội | 0,66 triệu | 63% | 58% |
-| TP.HCM | 0,62 triệu | 70% | 62% |
-| Đà Nẵng | 0,85 triệu | 49% | 57% |
+| Hà Nội | 0,67 triệu | 62% | 59% |
+| TP.HCM | 0,60 triệu | 71% | 62% |
+| Đà Nẵng | 0,85 triệu | 49% | 59% |
 | **Cả ba** | **0,65 triệu** | **66%** | **61%** |
 
 **Chỉ có bài đăng, tự đọc rồi đoán giá**, đo trên 240 tin (180 TP.HCM, 60 Hà Nội):
 
 | Cách đọc | Đúng quận | Đúng nội thất (chỉ TP.HCM) | Giá lệch trung bình |
 |---|---|---|---|
-| Luật | 48% | 52% | 0,85 triệu |
+| Luật | 48% | 57% | 0,84 triệu |
 | Chỉ LLM | 50% | 62% | 0,91 triệu |
-| Ghép, không LLM | 69% | 52% | 0,78 triệu |
-| **Ghép, có LLM** (web đang dùng) | **71%** | **61%** | **0,78 triệu** |
-| Biết đủ thông tin thật | | | 0,70 triệu |
+| Ghép, không LLM | 70% | 57% | 0,74 triệu |
+| **Ghép, có LLM** (web đang dùng) | **70%** | **61%** | **0,75 triệu** |
+| Biết đủ thông tin thật | | | 0,69 triệu |
 
 - Phần cải thiện chính đến từ mô hình đoán quận. LLM một mình hay đoán bừa quận nên giá kém hơn cả luật.
 - Khi đã có mô hình đoán quận, **LLM không giúp giá chính xác hơn** trên tin của trang cho thuê (chênh 0,00 triệu). LLM có ích ở chỗ hiểu chữ viết tắt, đọc nội thất, và sẽ dùng để viết lời khuyên.
 - Ở những tin không ghi diện tích, LLM không bịa ra lần nào.
-- Ở TP.HCM, 79% bài đăng không thấy ghi diện tích trong phần chữ. Thiếu cả diện tích, quận và nội thất thì tỉ lệ đoán trong 20% giảm từ 70% xuống 52%, nên phần hỏi lại là cần thiết.
+- Ở TP.HCM, 77% bài đăng không thấy ghi diện tích trong phần chữ. Thiếu cả diện tích, quận và nội thất thì tỉ lệ đoán trong 20% giảm từ 71% xuống 53%, nên phần hỏi lại là cần thiết.
+
+**Thử trên 30 bài Facebook thật** (9 Hà Nội, 13 TP.HCM, 8 Đà Nẵng, lấy ngày 28/12/2026). Số bài đọc đúng từng ô, bài không ghi mà web để trống cũng tính là đúng:
+
+| | Quận | Giá | Diện tích | Nội thất | Loại phòng |
+|---|---|---|---|---|---|
+| Lần đầu, không LLM | 20 | 28 | 28 | 26 | 18 |
+| **Lần đầu, có LLM** | **21** | **30** | **30** | **29** | **18** |
+| Sau khi sửa, có chọn thành phố | 29 | 30 | 30 | 29 | 29 |
+
+- **Chỉ dòng "Lần đầu" là điểm khách quan.** Dòng cuối đo trên chính các bài đã dùng để sửa lỗi nên chắc chắn đẹp hơn thực tế, phải thử lại bằng bài mới.
+- Bài Facebook thiếu thông tin hơn nhiều: chỉ 10/30 bài ghi giá, 5/30 bài ghi diện tích. Vì vậy web hỏi giá đầu tiên khi bài không ghi.
+- 7/30 bài là nhà nguyên căn hoặc căn từ 2 phòng ngủ, web báo ngoài phạm vi.
+- Bài trong nhóm Đà Nẵng hay bỏ tên thành phố, LLM đoán nhầm sang Hà Nội, TP.HCM. Vì vậy web có ô "Phòng ở đâu?".
 
 ### Hạn chế
 
 - Là giá đăng, không phải giá thuê thật.
 - Đà Nẵng ít tin, không có bài đăng, chưa có dữ liệu ở ghép và căn hộ mini. Với hai loại này máy sẽ nói "chưa đủ dữ liệu".
-- LLM mới chấm trên tin của trang cho thuê, chưa thử bài Facebook. Cùng một tin, LLM có thể trả lời hơi khác giữa các lần.
+- Đà Nẵng chưa đoán được giá studio, dù loại này hay gặp trên Facebook.
+- Cùng một tin, LLM có thể trả lời hơi khác giữa các lần.
 - Bài viết hoa mỹ ("đẹp", "view") có thể đẩy giá đoán lên một chút.
-- Còn 571 tin Hà Nội không rõ quận cũ.
+- Còn 576 tin Hà Nội không rõ quận cũ.
 
 ## Cài đặt trên máy mới
 
@@ -183,7 +198,7 @@ python -m uvicorn main:app --reload
 
 | Đường dẫn | Gửi | Nhận |
 |---|---|---|
-| `POST /kiem-tra` | `{"noi_dung": "tin đăng"}` | Thông tin đọc được, khoảng giá, nhận xét, câu hỏi lại |
+| `POST /kiem-tra` | `{"noi_dung": "tin đăng", "thanh_pho": "Hà Nội"}`, thành phố bỏ trống được | Thông tin đọc được, khoảng giá, nhận xét, câu hỏi lại |
 | `POST /tinh-lai` | Thông tin phòng đã sửa | Như trên, không gọi LLM |
 | `GET /quan` | | Danh sách quận của ba thành phố |
 
@@ -198,6 +213,7 @@ api/
   dinh_gia.py      mô hình, khoảng giá, nhận xét, câu hỏi lại
   doc_quan.py      đoán quận từ tên đường, lọc tin ghi nhầm thành phố
   doc_tin.py       đọc tin: ghép LLM, mô hình đoán quận và luật
+  thu_nhieu_tin.py đọc nhiều tin một lần từ data/tin_facebook.txt
   huan_luyen.py    học mô hình rồi lưu lại
   main.py          backend FastAPI
   thu.html         trang thử

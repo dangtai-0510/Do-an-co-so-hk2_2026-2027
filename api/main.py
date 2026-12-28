@@ -25,6 +25,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http
 
 class TinDang(BaseModel):
     noi_dung: str = Field(min_length=10, max_length=4000)
+    thanh_pho: Literal["Hà Nội", "TP.HCM", "Đà Nẵng"] | None = None  # bỏ trống thì tự nhận
 
 
 class ThongTin(BaseModel):
@@ -53,7 +54,7 @@ def tinh(tin):
     if may.du_du_lieu(tin):
         thap, giua, cao = may.khoang_gia(tin)
         khoang = {"thap": round(thap, 1), "giua": round(giua, 1), "cao": round(cao, 1)}
-    nhan_xet = may.nhan_xet(tin) if tin["thanh_pho"] else None
+    nhan_xet = may.nhan_xet(tin) if tin["thanh_pho"] or tin["loai_phong"] == "nguyên căn" else None
     return {"tin": tin, "khoang_gia": khoang, "nhan_xet": nhan_xet, "it_chac_chan": tin["thanh_pho"] == "Đà Nẵng",
             "cau_hoi": [{"hoi": h, "vi_sao": g} for h, g in may.cau_hoi(tin)]}
 
@@ -61,7 +62,7 @@ def tinh(tin):
 @app.post("/kiem-tra")
 def kiem_tra(tin_dang: TinDang):
     """Dán tin đăng vào, đọc thông tin rồi tính. LLM không trả lời thì vẫn đọc được bằng luật và mô hình đoán quận."""
-    tin, cach_doc = doc_tin.doc(tin_dang.noi_dung, may.quan, hoc_quan)
+    tin, cach_doc = doc_tin.doc(tin_dang.noi_dung, may.quan, hoc_quan, tin_dang.thanh_pho)
     return {**tinh(tin), "cach_doc": cach_doc}
 
 

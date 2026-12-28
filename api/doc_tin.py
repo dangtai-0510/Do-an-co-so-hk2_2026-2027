@@ -7,7 +7,7 @@ import time
 import requests
 
 from dinh_gia import CON_TRONG, TIEN_NGHI, bo_gia, chuan_hoa, loai_phong, noi_that_tu_chu, tien_nghi_tu_chu
-from doc_quan import CHAC, HOP_LY, quan_da_nang
+from doc_quan import CHAC, HOP_LY, quan_da_nang, quan_ghi_ro
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
 MO_HINH = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
@@ -27,11 +27,13 @@ def doc_bang_luat(chu, quan_theo_tp):
     """Cách đơn giản để so sánh với LLM, và để dùng khi LLM không trả lời."""
     t = chuan_hoa(chu)
     m2 = re.search(r"(\d{1,3}(?:[.,]\d+)?)\s*(?:m2|m²|m vuông|mét vuông|mv\b)", t)
-    gia = re.search(r"(\d{1,2})\s*(?:tr|triệu)\s*(\d)(?!\d)", t)
-    if gia:
-        gia = int(gia[1]) + int(gia[2]) / 10
+    for truoc in (r"(?:dtsd|diện tích sử dụng)", r"(?:\bdt|diện tích)"):  # "DT 25m" viết thiếu số 2
+        m2 = m2 or re.search(truoc + r"[^\d\n]{0,14}(\d{2,3}) ?m\b", t)
+    gia = re.search(r"(?<!cọc )(?<!\d)(\d{1,2}) ?(?:tr|triệu) ?(\d{1,3})(?!\d)", t)
+    if gia:  # 3tr5, 3tr50, 3tr500
+        gia = int(gia[1]) + int(gia[2]) / 10 ** len(gia[2])
     else:
-        gia = re.search(r"(\d{1,2}(?:[.,]\d+)?)\s*(?:tr\b|triệu)", t)
+        gia = re.search(r"(?<!cọc )(?<!\d)(\d{1,2}(?:[.,]\d+)?)[.,]?\s*(?:tr\b|triệu)", t)
         vnd = re.search(r"(?<![\d.,])(\d{1,2})[.,](\d{3})[.,]000(?!\d)", t)
         gia = _so(gia[1]) if gia else int(vnd[1]) + int(vnd[2]) / 1000 if vnd else None
     tp = next((ten for ten, mau in (("TP.HCM", r"hồ chí minh|hcm|sài gòn"), ("Hà Nội", r"(?<!xa lộ )hà nội|\bhn\b"), ("Đà Nẵng", r"đà nẵng")) if re.search(mau, t)), None)
@@ -86,8 +88,29 @@ def _hop_le(x, quan_theo_tp):
             "noi_that": x.get("noi_that") if x.get("noi_that") in ("đầy đủ", "trống") else None, **{t: int(t in tn) for t in TIEN_NGHI}}
 
 
+het_luot = {"ngay": False, "cho": ""}  # Groq báo hết lượt trong ngày thì ghi vào đây, để chỗ gọi biết mà dừng
+
+
+def _hoi_groq(khoa, than, cho):
+    """Gửi một câu hỏi. cho=True: hết lượt trong phút thì đợi đúng số giây Groq báo rồi hỏi lại, tối đa 3 lần."""
+    for lan in range(4):
+        r = requests.post(URL, headers={"Authorization": f"Bearer {khoa}"}, json=than, timeout=40)
+        if r.status_code != 429:
+            break
+        doi = float(r.headers.get("retry-after") or 60)
+        if "per day" in r.text or doi > 120:
+            het_luot.update(ngay=True, cho=f"{doi / 60:.0f} phút")
+            break
+        if not cho or lan == 3:
+            break
+        print(f"Hết lượt trong phút, đợi {doi:.0f} giây")
+        time.sleep(doi + 1)
+    r.raise_for_status()
+    return r.json()["choices"][0]["message"]["content"] or ""
+
+
 def doc_bang_llm(cac_tin, quan_theo_tp, khoa=None, cho=False):
-    """Trả về danh sách dict, phần tử là None nếu LLM không trả lời. cho=True: hết lượt thì đợi rồi hỏi lại một lần."""
+    """Trả về danh sách dict, phần tử là None nếu LLM không trả lời. cho=True: hết lượt trong phút thì đợi rồi hỏi lại."""
     khoa = khoa or os.environ.get("GROQ_API_KEY")
     kq = [None] * len(cac_tin)
     if not khoa or not cac_tin:
@@ -98,14 +121,9 @@ def doc_bang_llm(cac_tin, quan_theo_tp, khoa=None, cho=False):
             "messages": [{"role": "system", "content": HUONG_DAN.replace("{quan}", quan)}, {"role": "user", "content": tin}]}
     if "gpt-oss" in MO_HINH:
         than["reasoning_effort"] = "low"
-    for lan in range(2):
+    for _ in range(2):
         try:
-            r = requests.post(URL, headers={"Authorization": f"Bearer {khoa}"}, json=than, timeout=40)
-            if r.status_code == 429 and cho and lan == 0:
-                time.sleep(min(float(r.headers.get("retry-after", 60)) + 1, 120))
-                continue
-            r.raise_for_status()
-            chu = r.json()["choices"][0]["message"]["content"] or ""
+            chu = _hoi_groq(khoa, than, cho)
         except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as loi:
             print("Không hỏi được LLM:", type(loi).__name__, getattr(getattr(loi, "response", None), "status_code", ""))
             break
@@ -122,11 +140,12 @@ def doc_bang_llm(cac_tin, quan_theo_tp, khoa=None, cho=False):
     return kq
 
 
-def ket_hop(chu, luat, ai, p):
+def ket_hop(chu, luat, ai, p, quan_theo_tp, thanh_pho=None):
     """Ghép ba cách đọc, mỗi cách làm phần nó đọc tốt nhất.
 
-    - LLM: diện tích, nội thất, giá, thành phố.
-    - Mô hình đoán quận: quận. Khi chưa chắc thì nghe gợi ý của LLM (hoặc luật), miễn là gợi ý đó hợp lý.
+    - LLM: diện tích, nội thất, giá.
+    - Thành phố: người dùng chọn, hoặc bài ghi rõ, hoặc mô hình đoán quận đủ chắc. Không tin LLM vì nó hay đoán bừa.
+    - Quận: tên ghi ở phần địa chỉ, rồi tới mô hình đoán quận, cuối cùng là gợi ý hợp lý của LLM hoặc luật.
     - Luật: loại phòng và tiện nghi, giống hệt cách đã dùng khi cho mô hình giá học.
 
     ai là kết quả của LLM hoặc None, p là một dòng của HocQuan.xac_suat.
@@ -137,18 +156,22 @@ def ket_hop(chu, luat, ai, p):
     # "Còn phòng trống" là còn phòng cho thuê, không có nghĩa là phòng không có đồ
     if tin["noi_that"] == "trống" and not re.search(r"trống|không|chưa|tự sắm|tự trang bị", re.sub(CON_TRONG, " ", chuan_hoa(chu))):
         tin["noi_that"] = None
-    tp = (ai and ai["thanh_pho"]) or luat["thanh_pho"] or (p.idxmax()[0] if p.max() >= CHAC else None)
-    goi_y = [x["quan"] for x in (ai, luat) if x and x["quan"]]
+    tp = thanh_pho or luat["thanh_pho"] or (p.idxmax()[0] if p.max() >= CHAC else None)
+    if not tp and ai and ai["thanh_pho"] == "Đà Nẵng" and quan_da_nang(chu):
+        tp = "Đà Nẵng"
     quan = None
     if tp in p.index.get_level_values(0):
         q = p[tp]
-        quan = q.idxmax() if q.max() >= CHAC else max((g for g in goi_y if q.get(g, 0) >= HOP_LY), key=q.get, default=None)
+        goi_y = [x["quan"] for x in (ai, luat) if x and x["quan"]]
+        quan = quan_ghi_ro(chu, quan_theo_tp.get(tp, []))
+        if quan is None:
+            quan = q.idxmax() if q.max() >= CHAC else max((g for g in goi_y if q.get(g, 0) >= HOP_LY), key=q.get, default=None)
     elif tp:  # Đà Nẵng: LLM hay đoán bừa, nên chỉ nhận khi tra được
         quan = quan_da_nang(chu)
     return {**tin, "thanh_pho": tp, "quan": quan, "bai": bo_gia(chu)}
 
 
-def doc(chu, quan_theo_tp, hoc_quan):
+def doc(chu, quan_theo_tp, hoc_quan, thanh_pho=None):
     """Đọc một tin. Trả về (thông tin, "llm" hoặc "luat")."""
-    ai = doc_bang_llm([chu], quan_theo_tp)[0]
-    return ket_hop(chu, doc_bang_luat(chu, quan_theo_tp), ai, hoc_quan.xac_suat([chu]).iloc[0]), "llm" if ai else "luat"
+    ai = doc_bang_llm([chu + ("\n" + thanh_pho if thanh_pho else "")], quan_theo_tp)[0]
+    return ket_hop(chu, doc_bang_luat(chu, quan_theo_tp), ai, hoc_quan.xac_suat([chu]).iloc[0], quan_theo_tp, thanh_pho), "llm" if ai else "luat"

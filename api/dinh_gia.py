@@ -34,7 +34,7 @@ DAU = dict(zip("àáảãạèéẻẽẹỳýỷỹỵ", ["òa", "óa", "ỏa",
 DAU_RE = re.compile(r"(?:o([àáảãạèéẻẽẹ])|(?<!q)u([ỳýỷỹỵ]))(?!\w)")  # chỉ đổi ở cuối tiếng: hoà → hòa, nhưng giữ hoàng, quý
 CON_TRONG = r"(?:còn|đang|đã|sẵn|có) (?:\w+ ){0,2}?(?:\d+ ?)?(?:p|phòng|căn|phg)? ?(?:đang |còn |đã )?trống|trống (?:sẵn|ngày|từ|tháng|vào|\d)"  # phòng còn cho thuê, không phải phòng không có đồ
 TRONG = r"phòng trống|nhà trống|không (?:có )?(?:nội thất|đồ)|chưa có (?:nội thất|đồ)|no furniture"
-DAY_DU = r"(?:full|đầy đủ|đủ|có) (?:đồ|nội thất|tiện nghi)|nội thất (?:đầy đủ|cao cấp|mới)|xách (?:vali|va li|balo)"
+DAY_DU = r"(?:full|đầy đủ|đủ|có) (?:đồ|nội thất|tiện nghi)|nội thất (?:đầy đủ|cao cấp|mới)|xách (?:vali|va li|balo)|(?:đồ|nội thất) cơ bản|sẵn (?:đồ|nội thất)|giường[^\n]{0,12}tủ"
 
 
 def chuan_hoa(chu):
@@ -44,13 +44,21 @@ def chuan_hoa(chu):
     return VIET_TAT_RE.sub(lambda m: VIET_TAT[m[0]], chu)
 
 
+NHIEU_NGU = re.compile(r"\b[2-9] ?(?:n|pn|ngủ|phòng ngủ)(?![^\W\d_])|\b[2-9]n ?\d?k\b|\bhai phòng ngủ\b")
+MOT_NGU = re.compile(r"\b1n ?1k\b|\b1k ?1n\b|\b1 ?ngủ 1 ?khách|\b1 ?(?:pn|phòng ngủ)(?!\w)|tách bếp|bếp tách|#\w*(?:chdv|ccmn|ccmini|studio|canhodichvu)")
+MOI_GIOI = re.compile(r"(?:\bchuyên\b|\bliên hệ\b|\blh\b|\bzalo\b)[^\n#]*")  # lời giới thiệu của môi giới, không nói về phòng này
+
+
 def loai_phong(tieu_de, mo_ta=""):
-    t = chuan_hoa(tieu_de)
+    """"nguyên căn" gồm cả căn từ 2 phòng ngủ trở lên, giá khác hẳn phòng trọ nên để riêng."""
+    t, ca_bai = chuan_hoa(tieu_de), MOI_GIOI.sub(" ", chuan_hoa(tieu_de + "\n" + mo_ta))
     if re.search(r"ghép|ký túc|kí túc|\bktx\b|dorm|giường tầng|sleep ?box", t):
         return "ở ghép"
-    if re.search(r"căn hộ|chung cư|studio|ccmn|chdv|\bcăn 1\b|1n1k|1pn", t + " " + chuan_hoa(mo_ta)[:200]):
+    if "nguyên căn" in t or (NHIEU_NGU.search(ca_bai) and not re.search(MOT_NGU.pattern + "|studio", ca_bai)):
+        return "nguyên căn"
+    if re.search(r"căn hộ|chung cư|studio|ccmn|chdv|\bcăn 1\b", ca_bai[:len(t) + 200]) or MOT_NGU.search(ca_bai):
         return "căn hộ mini"
-    return "nguyên căn" if "nguyên căn" in t else "phòng"
+    return "phòng"
 
 
 def noi_that_tu_chu(chu):
@@ -66,6 +74,7 @@ def tien_nghi_tu_chu(chu):
 CHU_GIA = re.compile(
     r"giá rẻ|siêu rẻ|\brẻ\b|cao cấp|\bgiá\b|\b(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười) (?:triệu|trăm|nghìn|ngàn|củ)\b"
     r"|\d+(?:[.,]\d+)*\w*(?:\s*(?:tr|triệu|trieu|k|nghìn|ngàn|đ|vnđ|vnd|đồng|củ)\b(?:\s*\d+)?)?|\b(?:triệu|trăm|nghìn|ngàn|rưỡi|tháng|đồng|củ)\b")
+NGOAI_PHAM_VI = "ngoài phạm vi, web chỉ tính cho phòng trọ và căn hộ một phòng ngủ"
 IT_TU = 20  # bài ngắn hơn thì phần chữ không giúp đoán giá tốt hơn
 
 
@@ -142,6 +151,8 @@ class DinhGia:
     def du_du_lieu(self, tin, it_nhat=20):
         """Có đủ tin cùng thành phố, cùng loại phòng và diện tích gần đó để nhận xét không."""
         dt = tin.get("dien_tich")
+        if tin.get("loai_phong") == "nguyên căn":
+            return False
         if dt is not None and not DT_NHO <= dt <= DT_LON:
             return False
         return self.so_tin.get((tin.get("thanh_pho"), tin.get("loai_phong") or "phòng"), 0) >= it_nhat
@@ -174,10 +185,12 @@ class DinhGia:
 
     def nhan_xet(self, tin):
         gia = tin.get("gia")
+        if tin.get("loai_phong") == "nguyên căn":
+            return NGOAI_PHAM_VI
+        if not self.du_du_lieu(tin):
+            return "chưa đủ dữ liệu về loại phòng này ở " + tin["thanh_pho"] if tin.get("thanh_pho") else None
         if gia is None:
             return None
-        if not self.du_du_lieu(tin):
-            return "chưa đủ dữ liệu để nhận xét"
         thap, _, cao = self.khoang_gia(tin)
         return "rẻ hơn thường thấy" if gia < thap else "đắt hơn thường thấy" if gia > cao else "trong khoảng thường thấy"
 
@@ -188,7 +201,10 @@ class DinhGia:
         if not self.du_du_lieu(tin):
             return []
         viet = lambda *so: [f"{x:.1f}".replace(".", ",") for x in so]
-        ds, giua = [], self.khoang_gia(tin)[1]
+        thap, giua, cao = self.khoang_gia(tin)
+        ds = []
+        if tin.get("gia") is None:  # chưa có giá thì chưa so được, nên luôn hỏi trước
+            ds.append((np.inf, "Giá thuê bao nhiêu một tháng?", "tin không ghi giá, mức thường thấy là {} đến {} triệu".format(*viet(thap, cao))))
         if tin.get("dien_tich") is None:
             a, b = np.exp(self._log_gia([{**tin, "dien_tich": x} for x in (15, 30)]))
             ds.append((abs(b - a), "Phòng rộng bao nhiêu m²?", "15 m² thường khoảng {} triệu, 30 m² khoảng {} triệu".format(*viet(a, b))))
