@@ -189,10 +189,9 @@ cd Do-an-co-so-hk2_2026-2027
 pip install -r requirements.txt
 ```
 
-Dữ liệu không có trong repo. Cần các file sau, đều bỏ vào thư mục `data` cạnh file README này:
+Chỉ chạy web thì bỏ qua phần này. Muốn chạy notebook hoặc huấn luyện lại thì cần các file sau, không có trong repo, đều bỏ vào thư mục `data` cạnh file README này:
 
-- **`tin_2025_2026.csv` và `tin_cham_llm.csv`:** hỏi bạn cùng nhóm để lấy. Notebook 2 cần cả hai, web chỉ cần file đầu.
-- **`studio_da_nang.csv`:** cũng hỏi bạn cùng nhóm. Thiếu file này thì web vẫn chạy, chỉ báo "chưa đủ dữ liệu" với studio Đà Nẵng.
+- **`tin_2025_2026.csv` và `tin_cham_llm.csv`:** hỏi bạn cùng nhóm để lấy. Notebook 2 cần cả hai, `huan_luyen.py` chỉ cần file đầu.
 - **Dữ liệu cũ, chỉ cho notebook 1:** tải 3 file `hn.csv`, `hcm.csv`, `dn.csv` ở https://github.com/vanviethieuanh/dataset (thư mục `house-rent/csv`). File `hcm.csv` phải có 9.733 tin thì kết quả mới khớp.
 
 Mỗi người tự tạo key ở https://console.groq.com/keys rồi gõ trong cmd `setx GROQ_API_KEY "key-cua-ban"`, đóng cmd và Jupyter rồi mở lại.
@@ -201,13 +200,12 @@ Mỗi người tự tạo key ở https://console.groq.com/keys rồi gõ trong 
 
 ```
 cd api
-python huan_luyen.py
 python -m uvicorn main:app --reload
 ```
 
-**Chỉ làm giao diện thì không cần dữ liệu và không cần chạy `huan_luyen.py`:** xin bạn cùng nhóm file `mo_hinh.joblib` bỏ vào `api`, `studio_da_nang.csv` bỏ vào `data`, rồi chạy dòng `uvicorn` ở trên. Trang React chạy ở http://localhost:5173 sẽ gọi được backend.
+Mô hình đã học sẵn nằm trong repo (`api/mo_hinh.joblib`), nên tải về là chạy được, không cần dữ liệu và không cần chạy `huan_luyen.py`. Trang React chạy ở http://localhost:5173 sẽ gọi được backend.
 
-`huan_luyen.py` mất khoảng 2–4 phút, chỉ chạy lại khi đổi dữ liệu hoặc đổi code mô hình. Mở http://127.0.0.1:8000 để dán tin thử, hoặc http://127.0.0.1:8000/docs để xem tài liệu API. Không có key Groq thì trang vẫn chạy, chỉ là không có LLM đọc tin.
+`python huan_luyen.py` mất khoảng 2–4 phút, cần có `tin_2025_2026.csv`, chỉ chạy lại khi đổi dữ liệu hoặc đổi code mô hình. Chạy xong thì đẩy `mo_hinh.joblib` mới lên repo cho cả nhóm. Mở http://127.0.0.1:8000 để dán tin thử, hoặc http://127.0.0.1:8000/docs để xem tài liệu API. Không có key Groq thì trang vẫn chạy, chỉ là không có LLM đọc tin.
 
 | Đường dẫn | Gửi | Nhận |
 |---|---|---|
@@ -218,7 +216,7 @@ python -m uvicorn main:app --reload
 ## Cấu trúc thư mục
 
 ```
-data/              dữ liệu, không đẩy lên GitHub
+data/              dữ liệu, không đẩy lên GitHub (trừ studio_da_nang.csv)
 notebooks/
   1_...            tin cũ, làm quen dữ liệu
   2_...            tin mới, khoảng giá, hỏi lại, chấm LLM

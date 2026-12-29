@@ -1,6 +1,9 @@
 # Tin đăng có số điện thoại và địa chỉ thật, giấy phép chưa rõ: không đăng lên
-data/
+data/*
 *.joblib
+# Hai file web cần để chạy, không có số điện thoại hay bài đăng gốc
+!data/studio_da_nang.csv
+!api/mo_hinh.joblib
 ket_qua_llm*.json
 .env
 .ipynb_checkpoints/
