@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 import doc_tin
-from dinh_gia import bo_gia
+from dinh_gia import bo_gia, it_tin
 
 THU_MUC = Path(__file__).parent
 if not (THU_MUC / "mo_hinh.joblib").exists():
@@ -54,8 +54,8 @@ def tinh(tin):
     if may.du_du_lieu(tin):
         thap, giua, cao = may.khoang_gia(tin)
         khoang = {"thap": round(thap, 1), "giua": round(giua, 1), "cao": round(cao, 1)}
-    nhan_xet = may.nhan_xet(tin) if tin["thanh_pho"] or tin["loai_phong"] == "nguyên căn" else None
-    return {"tin": tin, "khoang_gia": khoang, "nhan_xet": nhan_xet, "it_chac_chan": tin["thanh_pho"] == "Đà Nẵng",
+    nhan_xet = may.nhan_xet(tin) if tin["thanh_pho"] or tin["loai_phong"] == "nguyên căn" or tin.get("tim_phong") else None
+    return {"tin": tin, "khoang_gia": khoang, "nhan_xet": nhan_xet, "it_chac_chan": tin["thanh_pho"] == "Đà Nẵng", "it_tin": it_tin(tin)[3] if khoang and it_tin(tin) else None,
             "cau_hoi": [{"hoi": h, "vi_sao": g} for h, g in may.cau_hoi(tin)]}
 
 

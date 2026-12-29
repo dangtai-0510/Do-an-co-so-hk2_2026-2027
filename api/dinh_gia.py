@@ -1,6 +1,7 @@
 """Mô hình đoán giá phòng trọ: chuẩn bị đặc trưng, huấn luyện, khoảng giá và câu hỏi lại. Đánh giá ở notebook 2."""
 import re
 import unicodedata
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +14,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 DU_LIEU = Path(__file__).resolve().parent.parent / "data" / "tin_2025_2026.csv"
+STUDIO_DN = DU_LIEU.with_name("studio_da_nang.csv")  # tin tự gom, có thể không có trên máy
 DT_NHO, DT_LON = 8, 60  # ngoài khoảng này có quá ít tin, mô hình đoán không đáng tin
 THANH_PHO = ["Hà Nội", "TP.HCM", "Đà Nẵng"]
 TIEN_NGHI = {
@@ -74,6 +76,8 @@ def tien_nghi_tu_chu(chu):
 CHU_GIA = re.compile(
     r"giá rẻ|siêu rẻ|\brẻ\b|cao cấp|\bgiá\b|\b(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười) (?:triệu|trăm|nghìn|ngàn|củ)\b"
     r"|\d+(?:[.,]\d+)*\w*(?:\s*(?:tr|triệu|trieu|k|nghìn|ngàn|đ|vnđ|vnd|đồng|củ)\b(?:\s*\d+)?)?|\b(?:triệu|trăm|nghìn|ngàn|rưỡi|tháng|đồng|củ)\b")
+TIM_PHONG = "đây có vẻ là bài của người đi tìm phòng, không phải tin cho thuê"
+GHEP_CAO = "cao hơn mức ở ghép thường thấy, có thể là giá cả phòng hoặc ghép trong căn hộ"
 NGOAI_PHAM_VI = "ngoài phạm vi, web chỉ tính cho phòng trọ và căn hộ một phòng ngủ"
 IT_TU = 20  # bài ngắn hơn thì phần chữ không giúp đoán giá tốt hơn
 
@@ -132,6 +136,23 @@ def doc_du_lieu(duong_dan=DU_LIEU):
     return d
 
 
+@lru_cache
+def studio_da_nang(it_nhat=20):
+    """Khoảng giá chung (thấp, giữa, cao, số tin) của căn hộ mini Đà Nẵng, None nếu chưa đủ tin.
+
+    Quá ít tin nên không tính theo quận hay diện tích: đã thử cho vào Ridge thì đoán lệch hơn cách này.
+    """
+    if not STUDIO_DN.exists():
+        return None
+    g = pd.read_csv(STUDIO_DN).gia_trieu
+    return (*(float(x) for x in g.quantile([.2, .5, .8])), len(g)) if len(g) >= it_nhat else None
+
+
+def it_tin(tin):
+    """Kết quả của studio_da_nang nếu tin thuộc loại này."""
+    return studio_da_nang() if (tin.get("thanh_pho"), tin.get("loai_phong")) == ("Đà Nẵng", "căn hộ mini") else None
+
+
 class DinhGia:
     """Hai mô hình (có chữ và không có chữ trong bài) cùng mức lệch thường gặp của từng thành phố."""
 
@@ -155,7 +176,7 @@ class DinhGia:
             return False
         if dt is not None and not DT_NHO <= dt <= DT_LON:
             return False
-        return self.so_tin.get((tin.get("thanh_pho"), tin.get("loai_phong") or "phòng"), 0) >= it_nhat
+        return bool(it_tin(tin)) or self.so_tin.get((tin.get("thanh_pho"), tin.get("loai_phong") or "phòng"), 0) >= it_nhat
 
     @staticmethod
     def _co_chu(tin):
@@ -181,10 +202,14 @@ class DinhGia:
         return np.exp(self._log_gia(cac_tin)[:, None] + np.array([(a, 0, b) for a, b in lech])).round(2)
 
     def khoang_gia(self, tin):
+        if it_tin(tin):
+            return it_tin(tin)[:3]
         return tuple(float(x) for x in self.nhieu_khoang_gia([tin])[0])
 
     def nhan_xet(self, tin):
         gia = tin.get("gia")
+        if tin.get("tim_phong"):
+            return TIM_PHONG
         if tin.get("loai_phong") == "nguyên căn":
             return NGOAI_PHAM_VI
         if not self.du_du_lieu(tin):
@@ -192,13 +217,15 @@ class DinhGia:
         if gia is None:
             return None
         thap, _, cao = self.khoang_gia(tin)
+        if tin.get("loai_phong") == "ở ghép" and gia > 1.2 * cao:
+            return GHEP_CAO
         return "rẻ hơn thường thấy" if gia < thap else "đắt hơn thường thấy" if gia > cao else "trong khoảng thường thấy"
 
     def cau_hoi(self, tin):
         """Những điều nên hỏi lại chủ trọ, điều ảnh hưởng tới giá nhiều nhất đứng trước. Mỗi phần tử: (câu hỏi, giải thích)."""
         if tin.get("thanh_pho") not in THANH_PHO:
             return [("Phòng ở Hà Nội, TP.HCM hay Đà Nẵng?", "mới có dữ liệu của ba thành phố này")]
-        if not self.du_du_lieu(tin):
+        if tin.get("tim_phong") or not self.du_du_lieu(tin):
             return []
         viet = lambda *so: [f"{x:.1f}".replace(".", ",") for x in so]
         thap, giua, cao = self.khoang_gia(tin)
@@ -212,11 +239,18 @@ class DinhGia:
             g = np.exp(self._log_gia([{**tin, "quan": q} for q in self.quan[tin["thanh_pho"]]]))
             a, b = np.quantile(g, [.1, .9])
             ds.append((b - a, "Phòng ở quận nào?", "tùy quận, giá có thể từ {} đến {} triệu".format(*viet(a, b))))
+        elif tin.get("quan_doan"):
+            loai, ten = tin["quan"].split(" ", 1)
+            ds.append((giua, f"Phòng ở {loai} {ten.title()} phải không?", "bài không ghi quận, web đoán từ tên đường nên có thể sai"))
         if tin.get("noi_that") in (None, "không rõ"):
             a, b = np.exp(self._log_gia([{**tin, "noi_that": x} for x in ("trống", "đầy đủ")]))
             ds.append((abs(b - a), "Phòng trống hay có sẵn nội thất?", "phòng trống khoảng {} triệu, đủ nội thất khoảng {} triệu".format(*viet(a, b))))
         if tin.get("gia") and tin.get("loai_phong", "phòng") != "ở ghép" and tin["gia"] < 0.6 * giua:
             ds.append((giua, "Giá này tính theo phòng hay theo người?", "giá thấp hơn nhiều so với cả phòng, có thể là giá ở ghép"))
+        if it_tin(tin):  # khoảng giá chung, biết thêm quận hay diện tích cũng không đổi
+            return [(h, g) for a, h, g in ds if a == np.inf]
+        if tin.get("gia") and tin.get("loai_phong") == "ở ghép" and tin["gia"] > 1.2 * cao:
+            ds.append((giua, "Giá này là của cả phòng hay của một người?", "cao hơn nhiều so với mức ở ghép thường thấy"))
         return [(h, g) for _, h, g in sorted(ds, key=lambda x: -x[0])]
 
 

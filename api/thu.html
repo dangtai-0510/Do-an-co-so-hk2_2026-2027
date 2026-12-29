@@ -57,13 +57,14 @@ function hien(x) {
   tin = x.tin; $("kq").hidden = false;
   const k = x.khoang_gia;
   $("khoang").textContent = k ? `${so(k.thap)} – ${so(k.cao)} triệu` : "Chưa có";
-  $("nhan").textContent = x.nhan_xet ? (tin.gia && tin.loai_phong !== "nguyên căn" ? `Giá đăng ${so(tin.gia)} triệu: ` : "") + x.nhan_xet : tin.thanh_pho ? "Tin không ghi giá" : "Chưa biết thành phố";
-  $("ghi").textContent = k ? "Khoảng 6 trong 10 tin tương tự nằm trong khoảng này." + (x.it_chac_chan ? " Đà Nẵng còn ít dữ liệu nên kém chắc hơn." : "") : "";
+  const hoa = t => t[0].toUpperCase() + t.slice(1);
+  $("nhan").textContent = x.nhan_xet ? (tin.gia && k && !tin.tim_phong ? `Giá đăng ${so(tin.gia)} triệu: ${x.nhan_xet}` : hoa(x.nhan_xet)) : tin.thanh_pho ? "Tin không ghi giá" : "Chưa biết thành phố";
+  $("ghi").textContent = k ? "Khoảng 6 trong 10 tin tương tự nằm trong khoảng này." + (x.it_tin ? ` Chỉ dựa trên ${x.it_tin} tin, chưa tính theo quận và diện tích, nên xem để tham khảo.` : x.it_chac_chan ? " Đà Nẵng còn ít dữ liệu nên kém chắc hơn." : "") : "";
   if (x.cach_doc) $("cach").textContent = x.cach_doc === "llm" ? "(có LLM đọc)" : "(LLM không trả lời, chỉ đọc bằng luật và mô hình đoán quận)";
   $("hoi").replaceChildren(...x.cau_hoi.map(h => { const li = document.createElement("li"); li.textContent = `${h.hoi} (${h.vi_sao})`; return li; }));
   $("hoi-khung").hidden = !x.cau_hoi.length;
   $("o").replaceChildren(chon("thanh_pho", "Thành phố", Object.keys(quan)), chon("quan", "Quận, huyện cũ", quan[tin.thanh_pho] || []), nhap("dien_tich", "Diện tích (m²)"),
-    nhap("gia", "Giá đăng (triệu)"), chon("loai_phong", "Loại phòng", ["phòng", "căn hộ mini", "nguyên căn", "ở ghép"]), chon("noi_that", "Nội thất", ["đầy đủ", "trống"]));
+    nhap("gia", tin.loai_phong === "ở ghép" ? "Giá một người (triệu)" : "Giá đăng (triệu)"), chon("loai_phong", "Loại phòng", ["phòng", "căn hộ mini", "nguyên căn", "ở ghép"]), chon("noi_that", "Nội thất", ["đầy đủ", "trống"]));
   $("f_thanh_pho").onchange = e => { tin.thanh_pho = e.target.value || null; tin.quan = null; $("f_quan").parentNode.replaceWith(chon("quan", "Quận, huyện cũ", quan[tin.thanh_pho] || [])); };
 }
 async function bam(nut, viec) { nut.disabled = true; try { hien(await viec()); } catch (e) { $("loi").textContent = e.message; $("loi").scrollIntoView({ block: "center" }); } nut.disabled = false; }

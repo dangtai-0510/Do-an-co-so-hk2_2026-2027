@@ -13,6 +13,7 @@ from dinh_gia import chuan_hoa
 warnings.filterwarnings("ignore", message="'C' was deprecated", category=FutureWarning)
 
 CHAC = 0.5      # đủ chắc để tự điền quận
+DOAN = 0.3      # đoán thử rồi hỏi lại người dùng, đúng khoảng 2/3 số lần
 HOP_LY = 0.1    # đủ hợp lý để tin gợi ý của LLM hoặc của luật
 
 # Dấu hiệu tin ở TP.HCM và ở Hà Nội, dùng để lọc tin bị trang gốc ghi nhầm thành phố
@@ -33,12 +34,12 @@ O_GAN = re.compile(r"\b(?:gần|sát|kế|cạnh|giáp|cách|liền kề|thuận
 
 # Đà Nẵng không có bài đăng để học, nên tra theo phường cũ, tên đường và trường. Danh sách soạn tay, chỉ gồm nơi nằm hẳn trong một quận.
 DA_NANG = {
-    "quận liên chiểu": r"hòa khánh|hòa minh|hòa hiệp|hải vân|bách khoa|sư phạm(?! kỹ thuật)|nguyễn lương bằng|âu cơ|tôn đức thắng|hoàng thị loan|nguyễn sinh sắc|kinh dương vương|bàu tràm",
-    "quận ngũ hành sơn": r"mỹ an|khuê mỹ|hòa hải|hòa quý|vku|việt hàn|đh kinh tế|đại học kinh tế|non nước|lê văn hiến|trần đại nghĩa|châu thị vĩnh tế|hồ xuân hương|an thượng|mỹ đa đông|hói kiểng|lê quang đạo",
-    "quận sơn trà": r"an hải|mân thái|thọ quang|phước mỹ|nại hiên đông|ngô quyền|phạm văn đồng|võ văn kiệt|trần hưng đạo|nguyễn công trứ|hà bổng|dương đình nghệ|hồ nghinh|chu huy mân",
-    "quận cẩm lệ": r"khuê trung|hòa an|hòa phát|hòa thọ|hòa xuân|đh ngoại ngữ|đại học ngoại ngữ|ông ích đường|cách mạng tháng|tôn đản|phạm hùng|nguyễn phước lan",
-    "quận thanh khê": r"an khê|chính gián|thạc gián|tam thuận|vĩnh trung|xuân hà|tân chính|hòa khê|điện biên phủ|hà huy tập|nguyễn phước nguyên|trần cao vân|thái thị bôi|huỳnh ngọc huệ",
-    "quận hải châu": r"hòa cường|hòa thuận|thuận phước|thạch thang|nam dương|phước ninh|bình hiên|kiến trúc|sư phạm kỹ thuật|bạch đằng|lê đình dương|hoàng diệu|trưng nữ vương|núi thành|phan châu trinh|lê thanh nghị|tiểu la",
+    "quận liên chiểu": r"hòa khánh|hòa minh|hòa hiệp|hải vân|bách khoa|sư phạm(?! kỹ thuật)|nguyễn lương bằng|âu cơ|tôn đức thắng|hoàng thị loan|nguyễn sinh sắc|kinh dương vương|bàu tràm|thủy tú|bùi tấn diên|trần triệu luật|hòa phú \d+|phú xuân \d+|đồng khởi|ngã ba huế",
+    "quận ngũ hành sơn": r"mỹ an|khuê mỹ|hòa hải|hòa quý|vku|việt hàn|đh kinh tế|đại học kinh tế|non nước|lê văn hiến|trần đại nghĩa|châu thị vĩnh tế|hồ xuân hương|an thượng|mỹ đa đông|hói kiểng|lê quang đạo|đa mặn|lê trí viễn",
+    "quận sơn trà": r"an hải|mân thái|thọ quang|phước mỹ|nại hiên đông|ngô quyền|phạm văn đồng|võ văn kiệt|trần hưng đạo|nguyễn công trứ|hà bổng|dương đình nghệ|hồ nghinh|chu huy mân|vũ ngọc nhạ|trần thanh mại|lê hữu trác",
+    "quận cẩm lệ": r"khuê trung|hòa an|hòa phát|hòa thọ|hòa xuân|đh ngoại ngữ|đại học ngoại ngữ|ông ích đường|cách mạng tháng|tôn đản|phạm hùng|nguyễn phước lan|cồn dầu|cẩm nam|thiều chửu|bình hòa \d+",
+    "quận thanh khê": r"an khê|chính gián|thạc gián|tam thuận|vĩnh trung|xuân hà|tân chính|hòa khê|điện biên phủ|hà huy tập|nguyễn phước nguyên|trần cao vân|thái thị bôi|huỳnh ngọc huệ|phùng hưng|nguyễn văn huề",
+    "quận hải châu": r"hòa cường|hòa thuận|thuận phước|thạch thang|nam dương|phước ninh|bình hiên|kiến trúc|sư phạm kỹ thuật|bạch đằng|lê đình dương|hoàng diệu|trưng nữ vương|núi thành|phan châu trinh|lê thanh nghị|tiểu la|hàn thuyên|thi sách|trường thi|hóa sơn|yên bái|trần bình trọng|nguyễn lộ trạch",
 }
 
 
@@ -54,10 +55,16 @@ def quan_da_nang(chu):
 
 
 def quan_ghi_ro(chu, cac_quan):
-    """Quận mà bài ghi thẳng ở phần địa chỉ. Bài nhắc nhiều quận hoặc không nhắc thì trả về None."""
+    """Quận mà bài ghi thẳng ở phần địa chỉ. Bài nhắc nhiều quận thì xem riêng dòng địa chỉ, vẫn không rõ thì trả về None."""
     chu = O_GAN.sub(" ", chuan_hoa(chu))
-    co = [q for q in cac_quan for t in [re.escape(q.split(" ", 1)[1])] if re.search(rf"\b(?:quận|q\.?)\s*{t}\b" if t.isdigit() else rf"\b{t}\b", chu)]
+    co = _quan_co_ten(chu, cac_quan)
+    if len(co) > 1:
+        co = _quan_co_ten("\n".join(x for x in chu.split("\n") if re.search(r"địa chỉ|đ/c", x)), cac_quan)
     return co[0] if len(co) == 1 else None
+
+
+def _quan_co_ten(chu, cac_quan):
+    return [q for q in cac_quan for t in [re.escape(q.split(" ", 1)[1])] if re.search(rf"\b(?:quận|q\.?)\s*{t}\b" if t.isdigit() else rf"\b{t}\b", chu)]
 
 
 def chuan(chu):

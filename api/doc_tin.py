@@ -7,7 +7,7 @@ import time
 import requests
 
 from dinh_gia import CON_TRONG, TIEN_NGHI, bo_gia, chuan_hoa, loai_phong, noi_that_tu_chu, tien_nghi_tu_chu
-from doc_quan import CHAC, HOP_LY, quan_da_nang, quan_ghi_ro
+from doc_quan import CHAC, DOAN, HOP_LY, quan_da_nang, quan_ghi_ro
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
 MO_HINH = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
@@ -23,19 +23,74 @@ def _so(chu):
     return float(chu.replace(",", "."))
 
 
+# 3tr5, 1tr166k. "5tr 1 phòng" là 5 triệu chứ không phải 5,1
+SAU_TRIEU = (r"(\d{1,2}) ?(?:tr|triệu)(?: (?![12] ?(?:phòng|ph\b|p\b|ngủ|n\d?\b|pn|khách|người|ng\b|bạn|tháng|năm|cọc|căn|lần|xe|giường)))?"
+             r"(\d{1,3})(?!\d)")
+CHAN = r"(\d{1,2}(?:[.,]\d+)?)[.,]?\s*(?:tr\b|triệu)"
+NGHIN = r"(\d{1,2})[.,]?(\d{3})(?:[.,]000| ?k\b)"  # 1.200.000, 1.200k, 1200k
+MOT_GIA = re.compile(rf"(?<!\d)(?<!\d[.,])(?:{SAU_TRIEU}|{CHAN}|{NGHIN})")
+# Tiền hỗ trợ, tiền cọc không phải giá thuê
+KHONG_PHAI_GIA = re.compile(r"(?:hỗ trợ|(?<!giá )giảm(?! còn| giá)|tặng|bớt|phạt|cọc)[^\n.,;:]{0,12}\Z")
+# "3,2-3,6tr" viết thiếu chữ tr ở số đầu
+KHOANG = re.compile(r"(?<![\d.,])(\d{1,2}(?:[.,]\d{1,2})?) ?(?=(?:-|–|đến|tới) ?\d{1,2}(?:[.,]\d{1,2})? ?(?:tr\b|triệu))")
+KHONG_GHEP = re.compile(r"(?i)\b(?:không|ko|k|kh) (?:nhận |cho )?(?:ở )?ghép")
+GHEP = re.compile(r"(?:tìm|cần|tuyển|kiếm|thiếu)[^\n.]{0,40}\bở ghép|\bphòng ghép\b|\bshare phòng|\bchung phòng nữ|\bở chung phòng\b")
+# Bài của người đi tìm phòng. Tin cho thuê cũng hay viết "Bạn cần tìm phòng?" nên phải loại ra
+TIM_PHONG = re.compile(
+    r"^\W*(?:cần )?(?:tìm|kiếm) (?:thuê )?(?:phòng|trọ|nhà trọ|chỗ ở)\b(?![^\n]*\?)"
+    r"|\b(?:mình|em|tôi|nhóm|tài chính|ngân sách)\b[^\n.,]{0,20}\b(?:cần|muốn|đang)\b[^\n.,]{0,8}\b(?:tìm|kiếm|thuê)\b"
+    r"(?! (?:thêm |\d+ ?-?\d* ?)?(?:bạn|người|nam|nữ|ng\b))[^\n.,]{0,12}\b(?:phòng|chỗ ở|trọ|căn hộ|nhà)\b")
+CHO_THUE = re.compile(r"cho [^\n]{0,8}thuê|ở ghép (?:phòng|với|cùng)|sang (?:lại|nhượng)|\bpass\b|còn (?:phòng|trống|\d)|liên hệ|xem (?:phòng|liền)|đắc địa")
+
+
+def _gia(m):
+    """Đổi một kết quả của MOT_GIA ra triệu đồng."""
+    a, b, c, d, e = m.groups()[-5:]
+    return round(int(a) + int(b) / 10 ** len(b) if a else _so(c) if c else int(d) + int(e) / 1000, 3)
+
+
+def cac_gia(t):
+    """Trả về (các số có thể là giá thuê, các số là tiền hỗ trợ hoặc tiền cọc). t đã qua chuan_hoa."""
+    la, khong, t = [], [], KHOANG.sub(r"\1tr ", t)
+    for m in MOT_GIA.finditer(t):
+        (khong if KHONG_PHAI_GIA.search(t[max(0, m.start() - 25):m.start()]) else la).append(m)
+    return la, [_gia(m) for m in khong]
+
+
+def gia_mot_nguoi(t):
+    """Giá tính theo đầu người trong bài ở ghép: "mỗi người 1tr2", "1tr2/người", "3tr5 chia 3"."""
+    g = MOT_GIA.pattern
+    m = re.search(rf"mỗi (?:người|ng|bạn)[^\d\n]{{0,12}}{g}", t) or re.search(rf"{g} ?(?:/|một|mỗi) ?1? ?(?:người|ng|bạn|slot|giường)\b", t)
+    if m:
+        return _gia(m)
+    m = re.search(rf"{g} ?(?:chia|/) ?(?P<so>[2-6])(?:\D|$)", t)
+    if m:
+        a, b, c, d, e = m.groups()[:5]
+        return round((int(a) + int(b) / 10 ** len(b) if a else _so(c) if c else int(d) + int(e) / 1000) / int(m["so"]), 3)
+    return None
+
+
+def la_tim_phong(chu):
+    t = chuan_hoa(chu)
+    return bool(TIM_PHONG.search(t)) and not CHO_THUE.search(t)
+
+
+def noi_that_tu_do_dac(chu):
+    """Bài không nói "đủ đồ" nhưng kể từ 4 món trở lên thì coi như đủ."""
+    t = chuan_hoa(chu)
+    mon = (r"giường|nệm|đệm", r"tủ lạnh", r"tủ (?:quần )?áo", r"máy giặt", r"điều hòa|máy lạnh", r"nóng lạnh|nước nóng", r"\bbàn\b", r"tủ bếp|kệ bếp|bàn bếp|bếp (?:điện|từ)", r"sofa")
+    return "đầy đủ" if sum(bool(re.search(m, t)) for m in mon) >= 4 or re.search(r"(?:nội thất|đồ) (?:đẹp|như (?:ảnh|hình))", t) else None
+
+
 def doc_bang_luat(chu, quan_theo_tp):
     """Cách đơn giản để so sánh với LLM, và để dùng khi LLM không trả lời."""
     t = chuan_hoa(chu)
     m2 = re.search(r"(\d{1,3}(?:[.,]\d+)?)\s*(?:m2|m²|m vuông|mét vuông|mv\b)", t)
     for truoc in (r"(?:dtsd|diện tích sử dụng)", r"(?:\bdt|diện tích)"):  # "DT 25m" viết thiếu số 2
         m2 = m2 or re.search(truoc + r"[^\d\n]{0,14}(\d{2,3}) ?m\b", t)
-    gia = re.search(r"(?<!cọc )(?<!\d)(\d{1,2}) ?(?:tr|triệu) ?(\d{1,3})(?!\d)", t)
-    if gia:  # 3tr5, 3tr50, 3tr500
-        gia = int(gia[1]) + int(gia[2]) / 10 ** len(gia[2])
-    else:
-        gia = re.search(r"(?<!cọc )(?<!\d)(\d{1,2}(?:[.,]\d+)?)[.,]?\s*(?:tr\b|triệu)", t)
-        vnd = re.search(r"(?<![\d.,])(\d{1,2})[.,](\d{3})[.,]000(?!\d)", t)
-        gia = _so(gia[1]) if gia else int(vnd[1]) + int(vnd[2]) / 1000 if vnd else None
+    # Ưu tiên số viết kiểu 3tr5, rồi 3,5 triệu, cuối cùng 3.500.000
+    gia = min(cac_gia(t)[0], key=lambda m: 0 if m[1] else 1 if m[3] else 2, default=None)
+    gia = _gia(gia) if gia else None
     tp = next((ten for ten, mau in (("TP.HCM", r"hồ chí minh|hcm|sài gòn"), ("Hà Nội", r"(?<!xa lộ )hà nội|\bhn\b"), ("Đà Nẵng", r"đà nẵng")) if re.search(mau, t)), None)
     quan = None
     for tp2, ds in quan_theo_tp.items():
@@ -46,9 +101,12 @@ def doc_bang_luat(chu, quan_theo_tp):
                 break
         if quan:
             break
-    dong_dau = chu.split("\n")[0]
+    ro = KHONG_GHEP.sub(" ", chu)
+    loai = "ở ghép" if GHEP.search(chuan_hoa(ro)) else loai_phong(ro.split("\n")[0], ro)
+    if loai == "ở ghép":
+        gia = gia_mot_nguoi(t) or gia
     nt = noi_that_tu_chu(chu)
-    return {"dien_tich": _so(m2[1]) if m2 else None, "gia": gia, "thanh_pho": tp, "quan": quan, "loai_phong": loai_phong(dong_dau, chu),
+    return {"dien_tich": _so(m2[1]) if m2 else None, "gia": gia, "thanh_pho": tp, "quan": quan, "loai_phong": loai,
             "noi_that": None if nt == "không rõ" else nt, **tien_nghi_tu_chu(chu)}
 
 
@@ -152,23 +210,32 @@ def ket_hop(chu, luat, ai, p, quan_theo_tp, thanh_pho=None):
     """
     tin = {**luat, **({k: ai[k] for k in ("dien_tich", "noi_that")} if ai else {})}
     if ai:
+        t = chuan_hoa(chu)
         tin["gia"] = ai["gia"] or luat["gia"]
+        if ai["gia"] in cac_gia(t)[1]:  # LLM lấy nhầm tiền hỗ trợ, tiền cọc
+            tin["gia"] = luat["gia"]
+        if luat["loai_phong"] == "ở ghép":
+            tin["gia"] = gia_mot_nguoi(t) or tin["gia"]
     # "Còn phòng trống" là còn phòng cho thuê, không có nghĩa là phòng không có đồ
-    if tin["noi_that"] == "trống" and not re.search(r"trống|không|chưa|tự sắm|tự trang bị", re.sub(CON_TRONG, " ", chuan_hoa(chu))):
-        tin["noi_that"] = None
+    if tin["noi_that"] == "trống" and not re.search(r"trống|(?:không|chưa)[^\n]{0,15}(?:nội thất|đồ|gì)|tự sắm|tự trang bị", re.sub(CON_TRONG, " ", chuan_hoa(chu))):
+        tin["noi_that"] = luat["noi_that"]
+    tin["noi_that"] = tin["noi_that"] or noi_that_tu_do_dac(chu)
     tp = thanh_pho or luat["thanh_pho"] or (p.idxmax()[0] if p.max() >= CHAC else None)
     if not tp and ai and ai["thanh_pho"] == "Đà Nẵng" and quan_da_nang(chu):
         tp = "Đà Nẵng"
-    quan = None
+    quan, doan = None, False
     if tp in p.index.get_level_values(0):
         q = p[tp]
         goi_y = [x["quan"] for x in (ai, luat) if x and x["quan"]]
         quan = quan_ghi_ro(chu, quan_theo_tp.get(tp, []))
         if quan is None:
+            nhat, nhi = q.nlargest(2)
             quan = q.idxmax() if q.max() >= CHAC else max((g for g in goi_y if q.get(g, 0) >= HOP_LY), key=q.get, default=None)
+            if quan is None and nhat >= DOAN and nhat >= 2 * nhi:  # chưa chắc, nên web hỏi lại
+                quan, doan = q.idxmax(), True
     elif tp:  # Đà Nẵng: LLM hay đoán bừa, nên chỉ nhận khi tra được
         quan = quan_da_nang(chu)
-    return {**tin, "thanh_pho": tp, "quan": quan, "bai": bo_gia(chu)}
+    return {**tin, "thanh_pho": tp, "quan": quan, "quan_doan": doan, "tim_phong": la_tim_phong(chu), "bai": bo_gia(chu)}
 
 
 def doc(chu, quan_theo_tp, hoc_quan, thanh_pho=None):
