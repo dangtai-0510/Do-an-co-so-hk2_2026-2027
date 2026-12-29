@@ -7,7 +7,7 @@ import time
 import requests
 
 from dinh_gia import CON_TRONG, TIEN_NGHI, bo_gia, chuan_hoa, loai_phong, noi_that_tu_chu, tien_nghi_tu_chu
-from doc_quan import CHAC, DOAN, HOP_LY, quan_da_nang, quan_ghi_ro
+from doc_quan import CHAC, DOAN, RAT_CHAC, HOP_LY, quan_da_nang, quan_ghi_ro
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
 MO_HINH = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
@@ -221,6 +221,8 @@ def ket_hop(chu, luat, ai, p, quan_theo_tp, thanh_pho=None):
         tin["noi_that"] = luat["noi_that"]
     tin["noi_that"] = tin["noi_that"] or noi_that_tu_do_dac(chu)
     tp = thanh_pho or luat["thanh_pho"] or (p.idxmax()[0] if p.max() >= CHAC else None)
+    # Bài ghi thành phố khác với thành phố người dùng chọn thì web nhắc
+    tp_bai = luat["thanh_pho"] or (p.idxmax()[0] if p.max() >= RAT_CHAC else None)
     if not tp and ai and ai["thanh_pho"] == "Đà Nẵng" and quan_da_nang(chu):
         tp = "Đà Nẵng"
     quan, doan = None, False
@@ -235,7 +237,7 @@ def ket_hop(chu, luat, ai, p, quan_theo_tp, thanh_pho=None):
                 quan, doan = q.idxmax(), True
     elif tp:  # Đà Nẵng: LLM hay đoán bừa, nên chỉ nhận khi tra được
         quan = quan_da_nang(chu)
-    return {**tin, "thanh_pho": tp, "quan": quan, "quan_doan": doan, "tim_phong": la_tim_phong(chu), "bai": bo_gia(chu)}
+    return {**tin, "thanh_pho": tp, "quan": quan, "quan_doan": doan, "tp_khac": tp_bai if tp_bai != tp else None, "tim_phong": la_tim_phong(chu), "bai": bo_gia(chu)}
 
 
 def doc(chu, quan_theo_tp, hoc_quan, thanh_pho=None):

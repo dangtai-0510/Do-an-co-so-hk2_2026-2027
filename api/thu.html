@@ -16,6 +16,7 @@
   .phu { color: #5a6b71; font-size: .92rem; }
   .luoi { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   label { font-size: .9rem; }
+  .nhac { background: #fff6e0; border-color: #e0b95c; }
   li { margin-bottom: 8px; }
 </style>
 </head>
@@ -28,6 +29,7 @@
 <button id="gui">Kiểm tra</button>
 <p id="loi" class="phu" role="alert"></p>
 <div id="kq" hidden>
+  <section id="khac" class="nhac" role="status" hidden><div id="khac-chu"></div><button id="khac-nut"></button></section>
   <section><div class="phu">Giá thường thấy mỗi tháng</div><div class="khoang" id="khoang"></div><div class="nhan" id="nhan"></div><div class="phu" id="ghi"></div></section>
   <section id="hoi-khung"><b>Nên hỏi chủ trọ</b><ul id="hoi"></ul></section>
   <section><b>Thông tin đọc được</b> <span class="phu" id="cach"></span>
@@ -55,7 +57,13 @@ function nhap(ten, nhan) {
 }
 function hien(x) {
   tin = x.tin; $("kq").hidden = false;
-  const k = x.khoang_gia;
+  const k = x.khoang_gia, khac = x.cach_doc && tin.tp_khac;  // chỉ nhắc khi vừa đọc bài, không nhắc sau khi bấm Tính lại
+  $("khac").hidden = !khac;
+  if (khac) {
+    $("khac-chu").textContent = `Bài có vẻ ở ${khac}, nhưng web đang tính theo giá ${tin.thanh_pho}.`;
+    $("khac-nut").textContent = `Tính theo ${khac}`;
+    $("khac-nut").onclick = () => { $("tp").value = khac; $("gui").click(); };
+  }
   $("khoang").textContent = k ? `${so(k.thap)} – ${so(k.cao)} triệu` : "Chưa có";
   const hoa = t => t[0].toUpperCase() + t.slice(1);
   $("nhan").textContent = x.nhan_xet ? (tin.gia && k && !tin.tim_phong ? `Giá đăng ${so(tin.gia)} triệu: ${x.nhan_xet}` : hoa(x.nhan_xet)) : tin.thanh_pho ? "Tin không ghi giá" : "Chưa biết thành phố";

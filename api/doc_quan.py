@@ -13,6 +13,7 @@ from dinh_gia import chuan_hoa
 warnings.filterwarnings("ignore", message="'C' was deprecated", category=FutureWarning)
 
 CHAC = 0.5      # đủ chắc để tự điền quận
+RAT_CHAC = 0.9  # đủ chắc để nhắc là bài ở thành phố khác
 DOAN = 0.3      # đoán thử rồi hỏi lại người dùng, đúng khoảng 2/3 số lần
 HOP_LY = 0.1    # đủ hợp lý để tin gợi ý của LLM hoặc của luật
 
