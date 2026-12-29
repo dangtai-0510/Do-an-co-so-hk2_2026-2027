@@ -2,7 +2,7 @@
 
 **Đề tài (dự kiến, chờ thầy duyệt):** Xây dựng ứng dụng Web ước lượng giá và tư vấn thuê phòng trọ sử dụng học máy và mô hình ngôn ngữ lớn.
 
-**Tiến độ (29/12/2026):** mô hình giá, phần đọc tin và backend đã chạy, có trang thử trên máy. Đã chấm trên 240 tin của trang cho thuê và 75 bài Facebook thật qua hai vòng, đã sửa lỗi theo kết quả. Tiếp theo là làm lời khuyên từ LLM, rồi tới giao diện React.
+**Tiến độ (29/12/2026):** mô hình giá, phần đọc tin và backend đã chạy, có trang thử trên máy. Đã chấm trên 240 tin của trang cho thuê và 75 bài Facebook thật qua hai vòng, đã sửa lỗi theo kết quả. Đang làm giao diện React, tiếp theo là lời khuyên từ LLM.
 
 ## Ý tưởng
 
@@ -50,9 +50,9 @@ Mỗi cách đọc làm phần nó đọc tốt nhất. LLM chỉ đọc tin và
 | ✅ | Thử 30 bài Facebook thật, sửa lỗi theo kết quả, thêm ô chọn thành phố và báo ngoài phạm vi | `api/thu_nhieu_tin.py` | Tài |
 | ✅ | Thử vòng 2 bằng 45 bài Facebook mới, thêm: giá theo đầu người, nhận ra bài tìm phòng, đoán quận rồi hỏi lại | `api/doc_tin.py` | Tài |
 | ✅ | Gom 36 tin studio, căn hộ mini Đà Nẵng để web có khoảng giá cho loại này | `data/studio_da_nang.csv` | Tài |
-| 🔄 | 1. Chốt đề tài với thầy | Có trả lời | |
+| 🔄 | 1. Chốt đề tài với thầy | Có trả lời | Tài, Quỳnh |
 | ⬜ | 2. Lời khuyên từ LLM, thử trên trang local trước | Không câu nào có số sai trong 30 tin thử | |
-| ⬜ | 3. Giao diện React: dán tin, kết quả, lời khuyên, trả lời câu hỏi để tính lại | Dùng được trên điện thoại | |
+| 🔄 | 3. Giao diện React: dán tin, kết quả, lời khuyên, trả lời câu hỏi để tính lại | Dùng được trên điện thoại | Quỳnh |
 | ⬜ | 4. Bản đồ giá theo quận | Bấm vào quận thấy mức giá | |
 | ⬜ | 5. Chọn quận theo ngân sách, tô lên bản đồ | Nhập tiền và diện tích là ra danh sách quận | |
 | ⬜ | 6. So 2–3 tin cạnh nhau | Dán 3 tin là ra bảng so sánh | |
@@ -205,6 +205,8 @@ python huan_luyen.py
 python -m uvicorn main:app --reload
 ```
 
+**Chỉ làm giao diện thì không cần dữ liệu và không cần chạy `huan_luyen.py`:** xin bạn cùng nhóm file `mo_hinh.joblib` bỏ vào `api`, `studio_da_nang.csv` bỏ vào `data`, rồi chạy dòng `uvicorn` ở trên. Trang React chạy ở http://localhost:5173 sẽ gọi được backend.
+
 `huan_luyen.py` mất khoảng 2–4 phút, chỉ chạy lại khi đổi dữ liệu hoặc đổi code mô hình. Mở http://127.0.0.1:8000 để dán tin thử, hoặc http://127.0.0.1:8000/docs để xem tài liệu API. Không có key Groq thì trang vẫn chạy, chỉ là không có LLM đọc tin.
 
 | Đường dẫn | Gửi | Nhận |
@@ -228,7 +230,7 @@ api/
   huan_luyen.py    học mô hình rồi lưu lại
   main.py          backend FastAPI
   thu.html         trang thử
-frontend/          React, sẽ làm
+frontend/          React, Quỳnh đang làm
 ```
 
 ## Quy ước làm việc chung
